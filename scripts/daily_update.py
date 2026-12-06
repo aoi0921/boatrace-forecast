@@ -81,8 +81,9 @@ def main() -> int:
     if manual.applied:
         print(f"manual_input.csv: {manual.applied}件を反映")
 
-    # 5) 予測と書き出し
-    races = predict.predict_day(con, today.isoformat(), manual.scratched)
+    # 5) 予測と書き出し（番組表を取り込めていない日は予測しない。取得が拒否された回など）
+    has_program = con.execute("SELECT 1 FROM races WHERE race_date=? LIMIT 1", (today.isoformat(),)).fetchone()
+    races = predict.predict_day(con, today.isoformat(), manual.scratched) if has_program else []
     if races:
         sitegen.write_day(today.isoformat(), races, meta)
         print(f"予測を書き出し: {len(races)}レース（展示反映 {sum(r['has_exhibition'] for r in races)}）")

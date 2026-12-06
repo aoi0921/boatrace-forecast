@@ -1,0 +1,36 @@
+# サイトの公開だけを行う（site/ の中身をそのまま GitHub Pages へ）。
+# 予測データの取得と計算は、作者のPC（scripts/local_update.py、タスク スケジューラで15分おき）で行い、
+# site/data の変更を push すると、ここが動いて公開される。
+# 公式サイトは GitHub のサーバーからの取得を拒否する（403）ため、ここでは公式サイトへアクセスしない。
+name: サイトを公開
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true   # 新しい予測が届いたら、古い方の公開は取りやめる
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
