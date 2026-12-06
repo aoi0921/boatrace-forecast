@@ -1,0 +1,380 @@
+// ボートレース 確率予測サイト：data/index.json と data/<日付>.json を読み、選んだ券種・レースの全組み合わせを
+// 予測確率の高い順に表示する。選択状態は URL の # に入れる（例: #d=2026-11-06&t=sanrentan&v=1&r=2）。
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const fmt = (n) => n.toLocaleString("ja-JP");
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const FEW_RACES = 300; // 公開後の推奨レースがこれ未満の間は「参考値」と添える
+
+  // 確率の表示：小さい値は桁を増やし、0.05%未満は「0.1%未満」とまとめる
+  function pct(x, digits = 1) {
+    if (x > 0 && x < 0.0005) return "0.1%未満";
+    if (x >= 0.9995) return "100%";
+    if (x < 0.01 && digits === 1) return (x * 100).toFixed(2) + "%";
+    return (x * 100).toFixed(digits) + "%";
+  }
+
+  // 組み合わせの並びは、データ側（Python の itertools）と同じ辞書順
+  function combinations(k) {
+    const out = [];
+    const rec = (start, acc) => {
+      if (acc.length === k) return out.push(acc);
+      for (let i = start; i <= 6; i++) rec(i + 1, acc.concat(i));
+    };
+    rec(1, []);
+    return out;
+  }
+  function permutations3() {
+    const out = [];
+    for (let a = 1; a <= 6; a++)
+      for (let b = 1; b <= 6; b++)
+        for (let c = 1; c <= 6; c++) if (a !== b && b !== c && a !== c) out.push([a, b, c]);
+    return out;
+  }
+
+  // 券種ごとの表示ルール。sep は公式の書き方（順不同は「=」、順番どおりは「-」）
+  const BETS = {
+    nirenpuku: {
+      boats: combinations(2), sep: "=", short: "2連複",
+      desc: "1着と2着になる2艇を当てる買い方です（順番は問いません）。",
+      hint: "1=3 は「1号艇と3号艇が1着・2着（順番は問わない）」という意味です。",
+      baseline: "1=2",
+    },
+    sanrenpuku: {
+      boats: combinations(3), sep: "=", short: "3連複",
+      desc: "1〜3着になる3艇を当てる買い方です（順番は問いません）。",
+      hint: "1=2=4 は「1号艇・2号艇・4号艇が1〜3着（順番は問わない）」という意味です。",
+      baseline: "1=2=3",
+    },
+    sanrentan: {
+      boats: permutations3(), sep: "-", short: "3連単",
+      desc: "1着・2着・3着を順番どおりに当てる買い方です。",
+      hint: "1-3-2 は「1着が1号艇、2着が3号艇、3着が2号艇」という意味です。",
+      baseline: "1-2-3",
+    },
+  };
+  const BET_KEYS = Object.keys(BETS);
+
+  const state = { date: null, bet: "nirenpuku", venue: null, race: null, day: null, index: null };
+
+  function readHash() {
+    const p = new URLSearchParams(location.hash.slice(1));
+    return { d: p.get("d"), t: p.get("t"), v: Number(p.get("v")) || null, r: Number(p.get("r")) || null };
+  }
+
+  function writeHash() {
+    const p = new URLSearchParams();
+    if (state.date) p.set("d", state.date);
+    p.set("t", state.bet);
+    if (state.venue) p.set("v", state.venue);
+    if (state.race) p.set("r", state.race);
+    history.replaceState(null, "", "#" + p.toString());
+  }
+
+  // 「2026-12-07T00:20」→「12月7日 0:20」
+  function formatStamp(s) {
+    const [d, t] = s.split("T");
+    const [, m, day] = d.split("-").map(Number);
+    const [hh, mm] = t.split(":");
+    return `${m}月${day}日 ${Number(hh)}:${mm}`;
+  }
+  // 一覧の確率：画面は短く「<0.1%」、読み上げは「0.1%未満」
+  const pctCell = (x) => (x > 0 && x < 0.0005 ? '<span aria-hidden="true">&lt;0.1%</span><span class="sr-only">0.1%未満</span>' : pct(x));
+
+  function formatDate(iso) {
+    const d = new Date(iso + "T00:00:00");
+    const w = "日月火水木金土"[d.getDay()];
+    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${w}）`;
+  }
+
+  async function getJSON(path) {
+    const res = await fetch(path, { cache: "no-cache" });
+    if (!res.ok) throw new Error(path + " を読めませんでした");
+    return res.json();
+  }
+
+  function boat(n) {
+    return `<span class="boat b${n}" aria-hidden="true">${n}</span><span class="sr-only">${n}号艇</span>`;
+  }
+
+  function scrollToEl(el, block) {
+    el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block });
+  }
+
+  const betInfo = () => (state.index ? state.index.bet_types.find((b) => b.key === state.bet) : null);
+  const isRec = (r) => Boolean(r.rec && r.rec[state.bet]);
+
+  // ---- 券種 ----
+  // 券種ボタン：ページ上部と、結果の見出しの下（結果を見ながら切り替えられるように）の2か所
+  function renderBets() {
+    for (const [id, mini] of [["bets", false], ["bets-mini", true]]) {
+      const box = $(id);
+      box.innerHTML = "";
+      for (const key of BET_KEYS) {
+        const on = key === state.bet;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "bet";
+        b.setAttribute("aria-pressed", String(on));
+        const mark = on ? '<span class="check" aria-hidden="true">✓</span>' : "";
+        b.innerHTML = mini
+          ? `<span>${mark}${BETS[key].short}</span>`
+          : `<span>${mark}${BETS[key].short}</span><small>${BETS[key].boats.length}通り</small>`;
+        b.addEventListener("click", () => selectBet(key, mini));
+        box.appendChild(b);
+      }
+    }
+    $("bet-desc").textContent = BETS[state.bet].desc;
+  }
+
+  // ---- 答え合わせ（検証期間＋公開後） ----
+  function renderModel() {
+    const m = betInfo();
+    if (!m) return;
+    const bet = BETS[state.bet];
+    $("m-bet").textContent = bet.short;
+    $("m-range").textContent = `${state.index.valid_range[0]}〜${state.index.valid_range[1]}`;
+    $("m-races").textContent = fmt(m.valid.races);
+    $("m-top1").textContent = pct(m.valid.top1);
+    $("m-top10").textContent = pct(m.valid.top10);
+    $("m-top10-sub").textContent = `${m.count}通りのうち上位10通り`;
+    $("m-base").textContent = `参考：毎回「${bet.baseline}」を選ぶと ${pct(m.valid.baseline)}`;
+    let legend = `＝推奨レース（${bet.short}。展示の情報が入ったレースで、1位の組の予測確率が${pct(m.threshold)}以上`;
+    if (m.recommended) {
+      $("m-rec").textContent = pct(m.recommended.hit_rate);
+      $("m-rec-sub").textContent = `${fmt(m.recommended.races)}レース（全体の${pct(m.recommended.share, 0)}）が推奨`;
+      legend += `。過去1年では1位の組の的中率が${pct(m.recommended.hit_rate)}`;
+    }
+    $("legend-text").textContent = legend + "）";
+    renderLive(m);
+  }
+
+  // 公開後の答え合わせ（翌朝の結果と照合した集計）。記録がまだ無ければ出さない
+  function renderLive(m) {
+    const s = m.live;
+    $("live").hidden = !s;
+    if (!s) return;
+    const days = (new Date(s.to) - new Date(s.from)) / 86400000 + 1;
+    const n = state.index.live_days;
+    $("l-range").textContent = (days >= n ? `直近${n}日：` : "") + `${s.from}〜${s.to}`;
+    $("l-races").textContent = fmt(s.races);
+    $("l-top1").textContent = pct(s.top1);
+    $("l-top10").textContent = pct(s.top10);
+    $("l-top10-sub").textContent = `${m.count}通りのうち上位10通り`;
+    $("l-base").textContent = `参考：過去1年で毎回「${BETS[state.bet].baseline}」を選ぶと ${pct(m.valid.baseline)}`;
+    if (s.recommended) {
+      $("l-rec").textContent = pct(s.recommended.hit_rate);
+      const few = s.recommended.races < FEW_RACES ? "・まだ少数のため参考値" : "";
+      $("l-rec-sub").textContent = `推奨 ${fmt(s.recommended.races)}レース${few}`;
+    } else {
+      $("l-rec").textContent = "—";
+      $("l-rec-sub").textContent = "推奨レースはまだありません";
+    }
+  }
+
+  function showError(message) {
+    $("venues").innerHTML = `<p class="empty">${message}</p>`;
+    $("races").innerHTML = "";
+    $("result").hidden = true;
+  }
+
+  // ---- レース場・レース ----
+  function renderVenues() {
+    const box = $("venues");
+    box.innerHTML = "";
+    for (const v of state.day.venues) {
+      const rec = v.races.filter(isRec).length;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "venue";
+      b.setAttribute("aria-pressed", String(v.code === state.venue));
+      b.innerHTML = `<span>${v.name}</span>` + (rec ? `<small>推奨 ${rec}</small>` : "");
+      b.addEventListener("click", () => selectVenue(v.code));
+      box.appendChild(b);
+    }
+  }
+
+  function currentVenue() {
+    return (state.day && state.day.venues.find((v) => v.code === state.venue)) || null;
+  }
+
+  function renderRaces() {
+    const box = $("races");
+    box.innerHTML = "";
+    const v = currentVenue();
+    if (!v) {
+      box.innerHTML = '<p class="empty">先にレース場を選んでください。</p>';
+      return;
+    }
+    for (const r of v.races) {
+      const rec = isRec(r);
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "race" + (rec ? " race--rec" : "");
+      b.setAttribute("aria-pressed", String(r.no === state.race));
+      b.setAttribute("aria-label", `${r.no}レース${rec ? "（推奨レース）" : ""}`);
+      b.innerHTML = `${r.no}R` + (rec ? '<small class="race-tag" aria-hidden="true">推奨</small>' : "");
+      b.addEventListener("click", () => selectRace(r.no));
+      box.appendChild(b);
+    }
+  }
+
+  // ---- 結果（全組み合わせ） ----
+  function renderResult() {
+    const v = currentVenue();
+    const r = v && v.races.find((x) => x.no === state.race);
+    const box = $("result");
+    const bet = BETS[state.bet];
+    if (!r) {
+      box.hidden = true;
+      document.title = "ボートレース 確率予測";
+      return;
+    }
+    box.hidden = false;
+    const rec = isRec(r);
+    const title = `${v.name} ${r.no}R`;
+    $("result-title").textContent = `${title}　${bet.short}`;
+    document.title = `${title} ${bet.short}｜ボートレース 確率予測`;
+    $("badge").hidden = !rec;
+    $("badge").textContent = `${bet.short}の推奨レース`;
+    $("pre-exhibit").hidden = r.exhibition;
+    const gone = r.scratched || [];
+    $("scratched").hidden = gone.length === 0;
+    $("scratched").textContent = gone.length
+      ? `欠場：${gone.map((n) => n + "号艇").join("・")}。欠場の艇を含む組み合わせは除いて計算しています。`
+      : "";
+    $("result-meta").textContent =
+      (r.exhibition ? "展示の情報を反映した予測です。" : "") +
+      `${formatStamp(state.day.generated_at)} 作成`;
+
+    // 欠場の艇を含む組は表示しない。並べ替えは確率の高い順
+    const rows = bet.boats
+      .map((boats, i) => ({ boats, p: r.p[state.bet][i] }))
+      .filter((x) => !x.boats.some((n) => gone.includes(n)))
+      .sort((a, b) => b.p - a.p);
+    const text = (x) => x.boats.join(bet.sep);
+    $("result-live").textContent =
+      `${title} ${bet.short}${rec ? "、推奨レース" : ""}` +
+      (gone.length ? `、${gone.map((n) => n + "号艇").join("・")}欠場` : "") +
+      `、1位は${text(rows[0])} ${pct(rows[0].p)}`;
+
+    // バーは券種ごとに共通の物差し（bar_scale で満タン）。1位でも確率が低いレースは短く見える
+    const scale = (betInfo() && betInfo().bar_scale) || 0.5;
+    const sepHtml = `<span class="sep" aria-hidden="true">${bet.sep}</span>`;
+    let cum = 0;
+    // 上位10通りの下に見出し付きの区切りを入れ、11位以下は控えめに表示する（全通りは出したまま）
+    const divider = `<li class="divider" aria-hidden="true">ここから11位以下（予測確率が低い組み合わせ）</li>`;
+    $("ranking").innerHTML = rows
+      .map((x, i) => {
+        cum += x.p;
+        return `${i === 10 ? divider : ""}<li${i >= 10 ? ' class="low"' : ""}>
+          <span class="rank">${i + 1}<span class="sr-only">位</span></span>
+          <span class="pair">${x.boats.map(boat).join(sepHtml)}</span>
+          <span class="bar" aria-hidden="true"><span style="width:${Math.min(x.p / scale, 1) * 100}%"></span></span>
+          <span class="pct">${pctCell(x.p)}</span>
+          <span class="cum"><span class="sr-only">ここまでの合計 </span>${pct(Math.min(cum, 1))}</span>
+        </li>`;
+      })
+      .join("");
+    $("to-top").hidden = rows.length <= 15;
+    $("hint").textContent =
+      `${bet.hint} ％＝その組み合わせになる予測確率（${rows.length}通りで100%）。` +
+      "累計＝1位からその組まで全部選んだときに当たる予測確率。";
+  }
+
+  // ---- 選択 ----
+  // fromResult: 結果の中の切り替えボタンから押したとき（見ている位置を結果の先頭にそろえる）
+  function selectBet(key, fromResult = false) {
+    state.bet = key;
+    writeHash();
+    renderBets();
+    renderModel();
+    if (state.day) {
+      renderVenues();
+      renderRaces();
+      renderResult();
+    }
+    if (fromResult && !$("result").hidden) {
+      scrollToEl($("result"), "start");
+      const btn = $("bets-mini").querySelector('[aria-pressed="true"]');
+      if (btn) btn.focus({ preventScroll: true });
+    }
+  }
+
+  function selectVenue(code) {
+    state.venue = code;
+    state.race = null;
+    writeHash();
+    renderVenues();
+    renderRaces();
+    renderResult();
+  }
+
+  function selectRace(no) {
+    state.race = no;
+    writeHash();
+    renderRaces();
+    renderResult();
+    scrollToEl($("result"), "start");
+  }
+
+  async function loadDay(date) {
+    state.date = date;
+    $("venues").innerHTML = '<p class="empty">読み込み中…</p>';
+    state.day = await getJSON(`data/${date}.json`);
+    if (!currentVenue()) {
+      state.venue = null;
+      state.race = null;
+    }
+    $("generated").textContent = `予測の作成: ${formatStamp(state.day.generated_at)}`;
+    writeHash();
+    renderVenues();
+    renderRaces();
+    renderResult();
+  }
+
+  async function init() {
+    const h = readHash();
+    if (BET_KEYS.includes(h.t)) state.bet = h.t;
+    renderBets();
+    try {
+      state.index = await getJSON("data/index.json");
+      renderModel();
+      const dates = state.index.dates.slice().reverse(); // 新しい日付を上に
+      const sel = $("date");
+      if (dates.length === 0) {
+        sel.disabled = true;
+        showError("まだ予測がありません。開催日の朝7時ごろから順に表示されます。");
+        return;
+      }
+      sel.innerHTML = dates.map((d) => `<option value="${d}">${formatDate(d)}</option>`).join("");
+      const date = dates.includes(h.d) ? h.d : dates[0];
+      sel.value = date;
+      state.venue = h.v;
+      state.race = h.r;
+      sel.addEventListener("change", () =>
+        loadDay(sel.value).catch((e) => {
+          console.error(e);
+          showError("この日の予測データを読み込めませんでした。時間をおいて再読み込みしてください。");
+        })
+      );
+      $("back").addEventListener("click", (e) => {
+        e.preventDefault();
+        scrollToEl($("h-race"), "start");
+      });
+      $("to-top").addEventListener("click", (e) => {
+        e.preventDefault();
+        scrollToEl($("result"), "start");
+      });
+      await loadDay(date);
+      if (!$("result").hidden) scrollToEl($("result"), "start"); // 共有URLで開いたときは結果へ
+    } catch (e) {
+      console.error(e);
+      showError("予測データを読み込めませんでした。時間をおいて再読み込みしてください。");
+    }
+  }
+
+  init();
+})();

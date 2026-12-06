@@ -1,0 +1,79 @@
+# 毎日の予測更新（番組表の取得 → 展示後の更新 → 翌朝の答え合わせ）と、サイトの公開。
+# 15分おきに動き、締切が近いレースの直前情報だけを取りに行く（公式サイトへのアクセスは3秒間隔・1回あたり数件〜20件程度）。
+name: 毎日の予測更新
+
+on:
+  schedule:
+    # GitHub の時刻は UTC。日本時間 7:00〜22:59 に15分おき（混雑時は数分〜数十分遅れることがある）
+    - cron: "*/15 22-23 * * *"
+    - cron: "*/15 0-13 * * *"
+  workflow_dispatch: {}   # 手動実行（manual_input.csv を置いたあと、すぐ反映したいときなど）
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: daily-update
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      # 作業用データ（その日の番組表・直前情報・小さなデータバンク）。リポジトリには入れず、キャッシュで引き継ぐ
+      BOATRACE_DATA_DIR: ${{ github.workspace }}/work
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: LZH を展開する道具（bsdtar）を入れる
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libarchive-tools
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - name: ライブラリを入れる
+        run: uv sync --frozen
+
+      - name: 前回の作業用データを戻す
+        uses: actions/cache/restore@v4
+        with:
+          path: work
+          key: work-${{ github.run_id }}
+          restore-keys: work-
+
+      - name: 予測を更新する
+        run: uv run python scripts/daily_update.py
+
+      - name: 作業用データを保存する
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: work
+          key: work-${{ github.run_id }}
+
+      - name: 予測と答え合わせの記録をコミットする
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add site/data state
+          if git diff --cached --quiet; then
+            echo "変更なし"
+          else
+            git commit -q -m "予測を更新 $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M')"
+            git push
+          fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

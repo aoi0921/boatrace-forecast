@@ -1,0 +1,95 @@
+"""毎日の自動更新（GitHub Actions から15分おきに実行。何度実行しても同じ結果になる）。
+
+1回の実行でやること:
+  1. 前日（と2日前）の予測の答え合わせ：競走成績(K)を取り込み、state/track.csv を更新（未記録の日だけ）
+  2. 当日の番組表(B)と期別成績を取り込む（取得済みなら通信しない）
+  3. 締切が近く、まだ展示が入っていないレースの直前情報を取り直す
+  4. manual_input.csv の当日分を反映
+  5. 当日の全レースを予測し、site/data/<日付>.json と index.json を書き出す
+
+例: uv run python scripts/daily_update.py            （今の時刻で実行）
+    uv run python scripts/daily_update.py --now "2026-12-06 10:30"   （時刻を指定して試す）
+"""
+import argparse
+import os
+import shutil
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from boatrace import config, db, live, manual_input, pipeline, predict, sitegen, tracking  # noqa: E402
+from boatrace.http_client import AccessRestricted  # noqa: E402
+
+RESULT_LOOKBACK_DAYS = 2  # 成績の公開が遅れた日も拾えるよう、2日前までさかのぼって答え合わせする
+KEEP_RAW_DAYS = 7         # 作業用フォルダの生ファイルを残す日数（キャッシュを大きくしない）
+
+
+def prune_work_dir(today) -> None:
+    """GitHub Actions の作業用フォルダだけ、古い生ファイルを消す（手元の研究用データには触らない）。"""
+    if "BOATRACE_DATA_DIR" not in os.environ:
+        return
+    cutoff = (today - timedelta(days=KEEP_RAW_DAYS)).strftime("%Y%m%d")
+    for d in (config.RAW_DIR / "beforeinfo").glob("????????"):
+        if d.name < cutoff:
+            shutil.rmtree(d)
+    for f in list((config.RAW_DIR / "B").glob("b*.lzh")) + list((config.RAW_DIR / "K").glob("k*.lzh")):
+        if "20" + f.stem[1:] < cutoff:
+            f.unlink()
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--now", help="日本時間 'YYYY-MM-DD HH:MM'（試験用）")
+    ap.add_argument("--skip-beforeinfo", action="store_true", help="直前情報を取らない（試験用）")
+    args = ap.parse_args()
+    tz = ZoneInfo(config.TIMEZONE)
+    now = datetime.strptime(args.now, "%Y-%m-%d %H:%M").replace(tzinfo=tz) if args.now else datetime.now(tz)
+    today = now.date()
+    con = db.connect()
+    meta, _ = predict.load_models()
+
+    try:
+        # 1) 答え合わせ（前日・2日前のうち、予測を出していて未記録の日）
+        done = tracking.recorded_days()
+        for back in range(1, RESULT_LOOKBACK_DAYS + 1):
+            d = today - timedelta(days=back)
+            if d.isoformat() in done or not (config.SITE_DIR / "data" / f"{d}.json").exists():
+                continue
+            if pipeline.load_result(con, d):
+                print(f"答え合わせ {d}: {tracking.record_day(con, d.isoformat())}レース")
+
+        # 2) 当日の番組表と期別成績
+        live.ensure_racer_periods(con, today)
+        if not pipeline.load_program(con, today):
+            print(f"{today}: 番組表がまだ公開されていないか、開催がありません")
+            sitegen.write_index(meta)
+            return 0
+
+        # 3) 締切が近いレースの直前情報
+        if not args.skip_beforeinfo:
+            print(f"直前情報を更新: {live.refresh_beforeinfo(con, today, now)}レース")
+    except AccessRestricted as e:
+        # 403/429 はアクセスを控える合図。この回は取得をやめ、手元のデータだけで予測を出す
+        print(f"アクセス制限の合図を受けたため取得を中止: {e}")
+
+    # 4) 手入力の反映
+    manual = manual_input.apply(con, today.isoformat())
+    for err in manual.errors:
+        print(f"::warning::{err}")
+    if manual.applied:
+        print(f"manual_input.csv: {manual.applied}件を反映")
+
+    # 5) 予測と書き出し
+    races = predict.predict_day(con, today.isoformat(), manual.scratched)
+    if races:
+        sitegen.write_day(today.isoformat(), races, meta)
+        print(f"予測を書き出し: {len(races)}レース（展示反映 {sum(r['has_exhibition'] for r in races)}）")
+    sitegen.write_index(meta)
+    prune_work_dir(today)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

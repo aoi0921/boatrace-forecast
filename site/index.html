@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>ボートレース 確率予測</title>
+  <meta name="description" content="過去3年のデータから計算した、ボートレース2連複・3連複・3連単の確率予測（個人のデータ分析）">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <h1>ボートレース 確率予測</h1>
+      <p class="lead">選んだレースの組み合わせを、予測確率の高い順にすべて表示します。</p>
+      <label class="date-pick">
+        <span>開催日</span>
+        <select id="date"></select>
+      </label>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <noscript><p class="notice">このページはJavaScriptを有効にすると表示されます。</p></noscript>
+
+    <section aria-labelledby="h-bet">
+      <h2 id="h-bet"><span class="step">1</span>買い方（券種）を選ぶ</h2>
+      <div id="bets" class="bet-tabs" role="group" aria-labelledby="h-bet"></div>
+      <p id="bet-desc" class="bet-desc"></p>
+    </section>
+
+    <section aria-labelledby="h-venue">
+      <h2 id="h-venue"><span class="step">2</span>レース場を選ぶ</h2>
+      <div id="venues" class="venue-grid" role="group" aria-labelledby="h-venue">
+        <p class="empty">読み込み中…</p>
+      </div>
+    </section>
+
+    <section aria-labelledby="h-race">
+      <h2 id="h-race"><span class="step">3</span>レースを選ぶ</h2>
+      <div id="races" class="race-row" role="group" aria-labelledby="h-race"></div>
+      <p class="legend">
+        <span class="legend-chip" aria-hidden="true">推奨</span>
+        <span id="legend-text">＝推奨レース</span>
+      </p>
+    </section>
+
+    <section id="result" class="result" hidden>
+      <div class="result-head">
+        <h2 id="result-title"></h2>
+        <span id="badge" class="badge" hidden>推奨レース</span>
+      </div>
+      <p id="result-live" class="sr-only" aria-live="polite"></p>
+      <p id="result-meta" class="result-meta"></p>
+      <p id="scratched" class="notice notice--warn" hidden></p>
+      <div id="bets-mini" class="bet-tabs bet-tabs--mini" role="group" aria-label="券種を切り替える"></div>
+      <p id="pre-exhibit" class="notice" hidden>展示航走（レース直前の試し走り）の前の予測です。展示の情報が入ると数字が変わることがあります。推奨レースかどうかは、展示の情報が入ってから判定します。</p>
+      <p id="hint" class="hint"></p>
+      <div class="ranking-head" aria-hidden="true">
+        <span>順位</span><span>組み合わせ</span><span></span><span>確率</span><span>累計</span>
+      </div>
+      <ol id="ranking" class="ranking"></ol>
+      <div class="result-foot">
+        <a class="back" href="#h-race" id="back">別のレースを見る</a>
+        <a class="back" href="#result" id="to-top">上位へ戻る</a>
+      </div>
+    </section>
+
+    <section class="model" aria-labelledby="h-model">
+      <h2 id="h-model">過去1年の答え合わせ：<span id="m-bet"></span></h2>
+      <p class="model-sub">直近1年（<span id="m-range"></span>、<span id="m-races"></span>レース）で、この予測の当たり具合を確かめた結果です。</p>
+      <dl class="stats">
+        <div><dt>推奨レースで1位の組が当たった割合</dt><dd id="m-rec"></dd><small id="m-rec-sub"></small></div>
+        <div><dt>1位の組が当たった割合（全レース）</dt><dd id="m-top1"></dd><small id="m-base"></small></div>
+        <div><dt>上位10組に正解が入る割合</dt><dd id="m-top10"></dd><small id="m-top10-sub"></small></div>
+      </dl>
+      <div id="live" hidden>
+        <h3 class="live-title">公開後の答え合わせ（<span id="l-range"></span>、<span id="l-races"></span>レース）</h3>
+        <p class="model-sub">このサイトで公開した予測を、実際の結果と照らし合わせた数字です。レース数が少ないうちは数字が大きく上下します。</p>
+        <dl class="stats">
+          <div><dt>推奨レースで1位の組が当たった割合</dt><dd id="l-rec"></dd><small id="l-rec-sub"></small></div>
+          <div><dt>1位の組が当たった割合（全レース）</dt><dd id="l-top1"></dd><small id="l-base"></small></div>
+          <div><dt>上位10組に正解が入る割合</dt><dd id="l-top10"></dd><small id="l-top10-sub"></small></div>
+        </dl>
+      </div>
+      <p class="caution">過去の答え合わせの結果で、これからも同じになるとは限りません。的中率が高くても、払戻を合わせた収支がプラスになるとは限りません。買い目の数を増やすほど当たりやすくなりますが、1点あたりの払戻は小さくなりがちです。</p>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>個人がデータ分析の練習として作った予測です。公式の情報ではなく、的中を保証するものではありません。</p>
+      <p>出走表・オッズ・結果は公式サイトでご確認ください。舟券の購入は20歳以上の方が、ご自身の判断で。</p>
+      <p>のめり込みに注意し、余裕のある範囲でお楽しみください。</p>
+      <p id="generated" class="generated"></p>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
