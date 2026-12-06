@@ -15,6 +15,9 @@
   --bar: #0a5bd3;
   --bar-track: #dfe6ee;
   --focus: #ffbf47;
+  --venue-on-edge: #aeb8c4;   /* 開催場の枠（背景との差をはっきり） */
+  --venue-off-text: #6b7480;  /* 開催なしの場の文字・枠（一段下げる） */
+  --venue-off-edge: #c9d1da;
   /* 艇の色（1白 2黒 3赤 4青 5黄 6緑） */
   --b1: #ffffff; --b1t: #111;
   --b2: #222222; --b2t: #fff;
@@ -38,6 +41,9 @@
     --bar-track: #2c3a4c;
     --boat-edge: #9aa6b4;
     --b2-edge: #9aa6b4;
+    --venue-on-edge: #4a5868;
+    --venue-off-text: #7d8996;
+    --venue-off-edge: #3a4654;
   }
 }
 
@@ -90,10 +96,19 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); ou
 .venue-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .venue {
   background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
-  padding: 10px 8px; min-height: 56px; text-align: center; font-weight: 600;
+  padding: 6px 4px; min-height: 48px; line-height: 1.25; text-align: center; font-weight: 600;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
 }
 .venue small { font-weight: 500; font-size: .75rem; color: var(--rec); }
+/* 開催場は濃い枠と小さな影で浮かせる（選択中の指定より前に書く） */
+.venue:not(.venue--off) { border-color: var(--venue-on-edge); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+/* 本日開催のない場：押せない。色だけでなく「開催なし」の文字と点線の枠で示す */
+.venue--off {
+  background: transparent; border-style: dashed; border-color: var(--venue-off-edge);
+  color: var(--venue-off-text); cursor: default; font-weight: 500;
+}
+.venue--off small { color: var(--venue-off-text); font-size: .6875rem; }
+.venue-count { margin-left: auto; font-size: .875rem; font-weight: 500; color: var(--muted); }
 .venue[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 
 .race-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
@@ -195,6 +210,7 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); ou
 
 @media (max-width: 420px) {
   .race-row { grid-template-columns: repeat(4, 1fr); }
+  .venue-grid { grid-template-columns: repeat(4, 1fr); gap: 6px; }
   .ranking-head, .ranking li:not(.divider) { grid-template-columns: 2rem 5.9rem minmax(16px, 1fr) 4.4rem 3rem; gap: 6px; }
   .pair { gap: 2px; }
   .boat { width: 26px; height: 26px; }

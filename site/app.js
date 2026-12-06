@@ -181,17 +181,30 @@
   }
 
   // ---- レース場・レース ----
+  // 全国24場を毎日同じ順で並べる。開催のない場は押せない状態で「本日開催なし」と示す
   function renderVenues() {
     const box = $("venues");
     box.innerHTML = "";
-    for (const v of state.day.venues) {
-      const rec = v.races.filter(isRec).length;
+    const held = new Map(state.day.venues.map((v) => [v.code, v]));
+    $("venue-count").textContent = held.size ? `本日 ${held.size}場開催` : "本日の開催はありません";
+    const all = (state.index && state.index.venues) || state.day.venues; // 一覧が古い場合は開催場だけ
+    for (const { code, name } of all) {
+      const v = held.get(code);
       const b = document.createElement("button");
       b.type = "button";
+      if (!v) {
+        b.className = "venue venue--off";
+        b.disabled = true;
+        b.setAttribute("aria-label", `${name}（本日開催なし）`);
+        b.innerHTML = `<span>${name}</span><small aria-hidden="true">開催なし</small>`;
+        box.appendChild(b);
+        continue;
+      }
+      const rec = v.races.filter(isRec).length;
       b.className = "venue";
-      b.setAttribute("aria-pressed", String(v.code === state.venue));
-      b.innerHTML = `<span>${v.name}</span>` + (rec ? `<small>推奨 ${rec}</small>` : "");
-      b.addEventListener("click", () => selectVenue(v.code));
+      b.setAttribute("aria-pressed", String(code === state.venue));
+      b.innerHTML = `<span>${name}</span>` + (rec ? `<small>推奨 ${rec}</small>` : "");
+      b.addEventListener("click", () => selectVenue(code));
       box.appendChild(b);
     }
   }

@@ -64,5 +64,7 @@ def write_index(meta: dict) -> None:
                      "recommended": m["recommended_valid"], "live": (live or {}).get(bt)})
     index = {"dates": sorted(p.stem for p in DATA_DIR.glob("????-??-??.json")),
              "valid_range": meta["valid_range"], "bet_types": bets,
+             # 全国24場（開催のない日も同じ順で並べるため）
+             "venues": [{"code": c, "name": n} for c, n in sorted(config.VENUES.items())],
              "live_days": config.LIVE_ROLLING_DAYS}
     (DATA_DIR / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
