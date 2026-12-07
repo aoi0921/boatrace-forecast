@@ -1,7 +1,7 @@
 """毎日の自動更新（GitHub Actions から15分おきに実行。何度実行しても同じ結果になる）。
 
 1回の実行でやること:
-  1. 前日（と2日前）の予測の答え合わせ：競走成績(K)を取り込み、state/track.csv を更新（未記録の日だけ）
+  1. 過去14日の予測の答え合わせ：競走成績(K)を取り込み、state/track.csv を更新（未記録の日だけ）
   2. 当日の番組表(B)と期別成績を取り込む（取得済みなら通信しない）
   3. 締切が近く、まだ展示が入っていないレースの直前情報を取り直す
   4. manual_input.csv の当日分を反映
@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from boatrace import config, db, live, manual_input, pipeline, predict, sitegen, tracking  # noqa: E402
 from boatrace.http_client import AccessRestricted  # noqa: E402
 
-RESULT_LOOKBACK_DAYS = 2  # 成績の公開が遅れた日も拾えるよう、2日前までさかのぼって答え合わせする
+RESULT_LOOKBACK_DAYS = 14  # PCを起動しない日が続いても、起動時に14日前までの答え合わせをまとめて取り込む
 KEEP_RAW_DAYS = 7         # 作業用フォルダの生ファイルを残す日数（キャッシュを大きくしない）
 
 
@@ -51,7 +51,7 @@ def main() -> int:
     meta, _ = predict.load_models()
 
     try:
-        # 1) 答え合わせ（前日・2日前のうち、予測を出していて未記録の日）
+        # 1) 答え合わせ（14日前までのうち、予測を出していて未記録の日）
         done = tracking.recorded_days()
         for back in range(1, RESULT_LOOKBACK_DAYS + 1):
             d = today - timedelta(days=back)
