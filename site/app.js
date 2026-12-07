@@ -103,6 +103,34 @@
     el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block });
   }
 
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+  // ---- 答え合わせ（1レース・選んだ券種） ----
+  // 予測の高い順に並べた組（欠場を除く）。i は券種の並び（LABELS 順）での位置
+  function rankedRows(r) {
+    const gone = r.scratched || [];
+    return BETS[state.bet].boats
+      .map((boats, i) => ({ boats, i, p: r.p[state.bet][i] }))
+      .filter((x) => !x.boats.some((n) => gone.includes(n)))
+      .sort((a, b) => b.p - a.p);
+  }
+  // 正解の組の予測順位（同着で正解が複数なら最も上の順位）。答え合わせの対象外なら null
+  function outcomeOf(r) {
+    if (!r.res || r.void) return null;
+    const win = r.res[state.bet];
+    if (!win || win.length === 0) return null;
+    const rows = rankedRows(r);
+    const rank = Math.min(...win.map((i) => rows.findIndex((x) => x.i === i) + 1).filter((k) => k > 0));
+    return { win, rank: Number.isFinite(rank) ? rank : null, total: rows.length };
+  }
+  const isHit = (r) => {
+    const o = outcomeOf(r);
+    return Boolean(o && o.rank === 1);
+  };
+
+  // 日本時間の今日（YYYY-MM-DD）
+  const todayJST = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" });
+
   const betInfo = () => (state.index ? state.index.bet_types.find((b) => b.key === state.bet) : null);
   const isRec = (r) => Boolean(r.rec && r.rec[state.bet]);
 
@@ -174,6 +202,43 @@
     }
   }
 
+  // ---- この日の振り返り（答え合わせが済んだ日だけ） ----
+  function renderReview() {
+    const day = state.day;
+    const has = Boolean(day && day.results);
+    $("review").hidden = !has;
+    $("review-wait").hidden = has || !day || state.date >= todayJST();
+    $("legend-hit").hidden = !has;
+    if (!has) return;
+    const bet = BETS[state.bet];
+    $("rv-bet").textContent = bet.short;
+    let n = 0, top1 = 0, top10 = 0, recN = 0, recHit = 0;
+    for (const v of day.venues)
+      for (const r of v.races) {
+        const o = outcomeOf(r);
+        if (!o) continue;
+        n++;
+        if (o.rank === 1) top1++;
+        if (o.rank && o.rank <= 10) top10++;
+        if (isRec(r)) {
+          recN++;
+          if (o.rank === 1) recHit++;
+        }
+      }
+    const ratio = (a, b) => (b ? `（${pct(a / b, 0)}）` : "");
+    // 画面は「14 / 21」、読み上げは「21レース中14レース」
+    const count = (a, b, label) =>
+      `<span aria-hidden="true">${a} / ${b}</span><span class="sr-only">${label}${b}レース中${a}レース</span>`;
+    const [m, dd] = state.date.split("-").slice(1).map(Number);
+    $("rv-day").textContent = `${m}月${dd}日`;
+    $("rv-rec").innerHTML = recN ? count(recHit, recN, "推奨") : "—";
+    $("rv-rec-sub").textContent = recN ? `推奨${recN}レース中${recHit}レース${ratio(recHit, recN)}` : "この日の推奨レースはありませんでした";
+    $("rv-top1").innerHTML = count(top1, n, "");
+    $("rv-top1-sub").textContent = `${n}レース中${top1}レース${ratio(top1, n)}`;
+    $("rv-top10").innerHTML = count(top10, n, "");
+    $("rv-top10-sub").textContent = `${n}レース中${top10}レースで、正解が上位10組（${bet.boats.length}通り中）に入った${ratio(top10, n)}`;
+  }
+
   function showError(message) {
     $("venues").innerHTML = `<p class="empty">${message}</p>`;
     $("races").innerHTML = "";
@@ -186,7 +251,8 @@
     const box = $("venues");
     box.innerHTML = "";
     const held = new Map(state.day.venues.map((v) => [v.code, v]));
-    $("venue-count").textContent = held.size ? `本日 ${held.size}場開催` : "本日の開催はありません";
+    const when = state.date === todayJST() ? "本日" : "この日"; // 過去の日を見ているときは「この日」
+    $("venue-count").textContent = held.size ? `${when} ${held.size}場開催` : `${when}の開催はありません`;
     const all = (state.index && state.index.venues) || state.day.venues; // 一覧が古い場合は開催場だけ
     for (const { code, name } of all) {
       const v = held.get(code);
@@ -195,7 +261,7 @@
       if (!v) {
         b.className = "venue venue--off";
         b.disabled = true;
-        b.setAttribute("aria-label", `${name}（本日開催なし）`);
+        b.setAttribute("aria-label", `${name}（${when}開催なし）`);
         b.innerHTML = `<span>${name}</span><small aria-hidden="true">開催なし</small>`;
         box.appendChild(b);
         continue;
@@ -223,12 +289,16 @@
     }
     for (const r of v.races) {
       const rec = isRec(r);
+      const hit = isHit(r);
       const b = document.createElement("button");
       b.type = "button";
-      b.className = "race" + (rec ? " race--rec" : "");
+      b.className = "race" + (rec ? " race--rec" : "") + (hit ? " race--hit" : "");
       b.setAttribute("aria-pressed", String(r.no === state.race));
-      b.setAttribute("aria-label", `${r.no}レース${rec ? "（推奨レース）" : ""}`);
-      b.innerHTML = `${r.no}R` + (rec ? '<small class="race-tag" aria-hidden="true">推奨</small>' : "");
+      const notes = [rec ? "推奨レース" : "", hit ? "1位の組が的中" : ""].filter(Boolean).join("・");
+      b.setAttribute("aria-label", `${r.no}レース${notes ? `（${notes}）` : ""}`);
+      // 推奨と的中が両方付くときも1行にまとめ、ボタンの高さをそろえる
+      const tags = [rec ? "推奨" : "", hit ? '<span class="race-tag--hit">的中</span>' : ""].filter(Boolean).join("・");
+      b.innerHTML = `${r.no}R` + (tags ? `<small class="race-tag" aria-hidden="true">${tags}</small>` : "");
       b.addEventListener("click", () => selectRace(r.no));
       box.appendChild(b);
     }
@@ -262,16 +332,19 @@
       (r.exhibition ? "展示の情報を反映した予測です。" : "") +
       `${formatStamp(state.day.generated_at)} 作成`;
 
+    renderRacers(r, gone);
+
     // 欠場の艇を含む組は表示しない。並べ替えは確率の高い順
-    const rows = bet.boats
-      .map((boats, i) => ({ boats, p: r.p[state.bet][i] }))
-      .filter((x) => !x.boats.some((n) => gone.includes(n)))
-      .sort((a, b) => b.p - a.p);
+    const rows = rankedRows(r);
     const text = (x) => x.boats.join(bet.sep);
+    const o = outcomeOf(r);
+    const winSet = new Set(o ? o.win : []);
+    renderOutcome(r, o, rows);
     $("result-live").textContent =
       `${title} ${bet.short}${rec ? "、推奨レース" : ""}` +
       (gone.length ? `、${gone.map((n) => n + "号艇").join("・")}欠場` : "") +
-      `、1位は${text(rows[0])} ${pct(rows[0].p)}`;
+      `、1位は${text(rows[0])} ${pct(rows[0].p)}` +
+      (o && o.rank ? (o.rank === 1 ? "、的中。正解は予測の1位" : `、結果は${spoken(o.win[0])}で予測の${o.rank}位`) : "");
 
     // バーは券種ごとに共通の物差し（bar_scale で満タン）。1位でも確率が低いレースは短く見える
     const scale = (betInfo() && betInfo().bar_scale) || 0.5;
@@ -282,10 +355,13 @@
     $("ranking").innerHTML = rows
       .map((x, i) => {
         cum += x.p;
-        return `${i === 10 ? divider : ""}<li${i >= 10 ? ' class="low"' : ""}>
+        const win = winSet.has(x.i);
+        const cls = [i >= 10 ? "low" : "", win ? "hit" : ""].filter(Boolean).join(" ");
+        const bar = `<span class="bar" aria-hidden="true"><span style="width:${Math.min(x.p / scale, 1) * 100}%"></span></span>`;
+        return `${i === 10 ? divider : ""}<li${cls ? ` class="${cls}"` : ""}>${win ? '<span class="hit-tag">正解</span>' : ""}
           <span class="rank">${i + 1}<span class="sr-only">位</span></span>
           <span class="pair">${x.boats.map(boat).join(sepHtml)}</span>
-          <span class="bar" aria-hidden="true"><span style="width:${Math.min(x.p / scale, 1) * 100}%"></span></span>
+          ${bar}
           <span class="pct">${pctCell(x.p)}</span>
           <span class="cum"><span class="sr-only">ここまでの合計 </span>${pct(Math.min(cum, 1))}</span>
         </li>`;
@@ -297,6 +373,60 @@
       "累計＝1位からその組まで全部選んだときに当たる予測確率。";
   }
 
+  // 出走選手（番組表の選手名と級別）。データに無い古い日は出さない
+  function renderRacers(r, gone) {
+    const list = r.boats || [];
+    $("racers").hidden = $("h-racers").hidden = list.length === 0;
+    $("racers").innerHTML = list
+      .map((x, k) => {
+        const n = k + 1;
+        const off = gone.includes(n);
+        return `<li${off ? ' class="gone"' : ""}>${boat(n)}<span class="rname">${esc(x.n || "—")}</span>` +
+          (x.c ? `<span class="rcls">${esc(x.c)}</span>` : "") + (off ? '<span class="sr-only">（欠場）</span>' : "") + "</li>";
+      })
+      .join("");
+  }
+
+  // 組み合わせの読み上げ文（i は券種の並びでの位置）
+  function spoken(i) {
+    const b = BETS[state.bet].boats[i];
+    return state.bet === "sanrentan"
+      ? b.map((n, k) => `${k + 1}着${n}号艇`).join("、")
+      : b.map((n) => `${n}号艇`).join("と");
+  }
+
+  // 結果が入ったレース：正解の組と、それが予測の何位だったか
+  function renderOutcome(r, o, rows) {
+    const el = $("outcome");
+    const bet = BETS[state.bet];
+    el.className = "outcome";
+    el.hidden = !r.res;
+    if (!r.res) return;
+    if (r.void) {
+      el.textContent = "このレースは中止になりました。答え合わせの対象外です。";
+      return;
+    }
+    if (!o) {
+      el.textContent = `このレースの${bet.short}は不成立（返還）のため、答え合わせの対象外です。`;
+      return;
+    }
+    const sepHtml = `<span class="sep">${bet.sep}</span>`;
+    // 画面は艇の色チップ、読み上げは「2号艇と3号艇」「1着3号艇、2着2号艇…」
+    const combos = o.win
+      .map((i) => `<span class="pair" aria-hidden="true">${bet.boats[i].map((n) => `<span class="boat b${n}">${n}</span>`).join(sepHtml)}</span><span class="sr-only">${spoken(i)}</span>`)
+      .join("・");
+    const tie = o.win.length > 1 ? "（同着）" : "";
+    if (o.rank === 1) {
+      el.classList.add("outcome--hit");
+      el.innerHTML = `<b><span aria-hidden="true">✓ </span>的中（予測1位）</b>正解 ${combos}${tie}`;
+    } else if (o.rank) {
+      const out = o.rank > 10 ? "（上位10組の外）" : "";
+      el.innerHTML = `<b>予測 ${o.rank}位${out}</b>正解 ${combos}${tie}（${rows.length}通り中）`;
+    } else {
+      el.innerHTML = `<b>答え合わせ</b>正解 ${combos}${tie}（欠場の扱いで予測の一覧には入っていません）`;
+    }
+  }
+
   // ---- 選択 ----
   // fromResult: 結果の中の切り替えボタンから押したとき（見ている位置を結果の先頭にそろえる）
   function selectBet(key, fromResult = false) {
@@ -305,6 +435,7 @@
     renderBets();
     renderModel();
     if (state.day) {
+      renderReview();
       renderVenues();
       renderRaces();
       renderResult();
@@ -343,6 +474,7 @@
     }
     $("generated").textContent = `予測の作成: ${formatStamp(state.day.generated_at)}`;
     writeHash();
+    renderReview();
     renderVenues();
     renderRaces();
     renderResult();

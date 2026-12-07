@@ -18,6 +18,8 @@
   --venue-on-edge: #aeb8c4;   /* 開催場の枠（背景との差をはっきり） */
   --venue-off-text: #6b7480;  /* 開催なしの場の文字・枠（一段下げる） */
   --venue-off-edge: #c9d1da;
+  --hit: #1b7a3d;             /* 的中・正解の色 */
+  --hit-soft: #e7f6ec;
   /* 艇の色（1白 2黒 3赤 4青 5黄 6緑） */
   --b1: #ffffff; --b1t: #111;
   --b2: #222222; --b2t: #fff;
@@ -44,6 +46,8 @@
     --venue-on-edge: #4a5868;
     --venue-off-text: #7d8996;
     --venue-off-edge: #3a4654;
+    --hit: #5fd08a;
+    --hit-soft: #16301f;
   }
 }
 
@@ -122,6 +126,11 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); ou
 .race-tag { display: block; font-size: .6875rem; color: var(--rec); font-weight: 700; line-height: 1; margin-top: 3px; }
 .race[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .legend { margin: 8px 0 0; font-size: .875rem; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.legend + .legend { margin-top: 4px; }
+.legend[hidden] { display: none; }
+.legend-chip--hit, .legend-chip.legend-chip--hit { border-color: var(--hit); color: var(--hit); }
+.race-tag--hit { color: var(--hit); }
+.race.race--hit:not(.race--rec) { border-color: var(--hit); }
 .legend-chip {
   flex: none; border: 2px solid var(--rec); color: var(--rec); border-radius: 6px;
   padding: 0 6px; font-size: .6875rem; font-weight: 700; background: var(--surface);
@@ -219,3 +228,57 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); ou
   .boat, .ranking li.low .boat { width: 24px; height: 24px; font-size: .875rem; }
   .ranking-head, .ranking li:not(.divider) { grid-template-columns: 1.8rem 5.2rem minmax(12px, 1fr) 4.2rem 2.8rem; gap: 4px; }
 }
+
+/* ---- この日の振り返り ---- */
+.review { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.review-sub { margin: 12px 0 0; }
+
+/* ---- 出走選手 ---- */
+.racers-title { font-size: .8125rem; color: var(--muted); margin: 12px 0 6px; font-weight: 600; }
+.racers {
+  list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 12px;
+}
+.racers li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.racers .boat { width: 24px; height: 24px; font-size: .875rem; flex: none; }
+.racers .rname { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.racers .rcls { flex: none; font-size: .75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.racers li.gone .rname { text-decoration: line-through; color: var(--muted); }
+
+/* ---- 答え合わせ（正解の組） ---- */
+.outcome {
+  margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; font-size: .9375rem; font-weight: 600;
+  border-left: 4px solid var(--muted); background: var(--bg);
+}
+.outcome--hit { border-left-color: var(--hit); background: var(--hit-soft); }
+.outcome b { display: block; font-size: 1.25rem; line-height: 1.4; margin-bottom: 2px; }
+.outcome--hit b { color: var(--hit); }
+.outcome .pair { vertical-align: middle; }
+.outcome .boat { width: 24px; height: 24px; font-size: .875rem; }
+/* 正解の行：緑の枠と、枠の上に載せた「正解」の札（確率の棒の長さは他の行と同じ） */
+.ranking li.hit {
+  position: relative; margin-top: 10px; box-shadow: inset 0 0 0 2px var(--hit);
+  border-radius: 8px; margin-inline: -8px; padding-inline: 8px;
+}
+.ranking li.hit:first-child { background: var(--hit-soft); }
+.ranking li.hit + li { border-top: 0; }
+.hit-tag {
+  position: absolute; top: -9px; left: 10px; background: var(--hit); color: var(--surface); border-radius: 4px;
+  padding: 0 6px; font-size: .6875rem; font-weight: 700; line-height: 16px;
+}
+
+@media (max-width: 420px) {
+  .racers { grid-template-columns: repeat(2, 1fr); }
+  /* 振り返りはスマホでは3つの数字を横1列に（場の選択を押し下げすぎない） */
+  .review .stats { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .review .stats div { padding: 8px; }
+  .review .stats dd { font-size: 1.0625rem; white-space: nowrap; }
+  .review .stats dt { font-size: .6875rem; line-height: 1.35; }
+  .review .stats small { display: none; }
+}
+@media (max-width: 340px) {
+  .racers { gap: 6px 8px; }
+  .racers li { gap: 4px; }
+  .racers .rname { font-size: .875rem; }
+  .racers .rcls { font-size: .6875rem; padding: 0 3px; }
+}
+.racers[hidden], .racers-title[hidden] { display: none; }

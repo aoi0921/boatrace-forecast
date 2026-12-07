@@ -1,6 +1,7 @@
 """サイト用 JSON（site/data/）の書き出し。
 
-公開するのは自作モデルの予測値と的中率の集計だけ（選手名・出走表・オッズ・払戻は書かない）。
+公開するのは自作モデルの予測値と的中率の集計、選手名・級別、答え合わせ後の正解の組み合わせだけ
+（勝率などの出走表の項目・オッズ・払戻は書かない。2026-12-07 選手名・級別と正解を追加）。
 1レースの確率は、券種ごとに決まった並び（combos の LABELS 順）の数値の配列で持つ。
 並べ替えと表記（1-2-3 など）はサイト側で行う（データを小さくするため）。
 """
@@ -15,6 +16,51 @@ DIGITS = 5  # 確率の小数桁（3連単は 0.1% 未満の組も多いので�
 BAR_SCALE = {"nirenpuku": 0.5, "sanrenpuku": 0.3, "sanrentan": 0.15}  # 確率バーが満タンになる確率（券種ごと共通）
 
 
+def racers(con, day: str) -> dict[tuple[int, int], list[dict]]:
+    """(場コード, レース番号) → 1〜6号艇の選手名と級別。番組表（レース前に公開）の情報だけを使う。"""
+    out: dict[tuple[int, int], list[dict]] = {}
+    for jcd, rno, boat, name, cls in con.execute(
+            "SELECT r.venue_code, r.race_no, e.boat_no, e.racer_name, e.racer_class FROM entries e "
+            "JOIN races r USING(race_id) WHERE r.race_date=? ORDER BY e.boat_no", (day,)):
+        lst = out.setdefault((jcd, rno), [{"n": "", "c": ""} for _ in range(6)])
+        if 1 <= boat <= 6:
+            lst[boat - 1] = {"n": (name or "").replace("　", "").strip(), "c": cls or ""}
+    return out
+
+
+def attach_results(con, day: str) -> int:
+    """答え合わせが済んだ日の予測ファイルに、正解の組み合わせを書き足す（予測の数値は変えない）。
+    res = 券種 → 正解の組の番号（LABELS 順の位置。同着なら複数）。中止などで正解がない券種は書かない。
+    書き足したレース数を返す。"""
+    path = DATA_DIR / f"{day}.json"
+    if not path.exists():
+        return 0
+    names = {name: bt for bt, (name, _) in combos.BET_TYPES.items()}
+    pos = {bt: {lab: i for i, lab in enumerate(labels)} for bt, (_, labels) in combos.BET_TYPES.items()}
+    win: dict[str, dict[str, list[int]]] = {}
+    for rid, bet, combo in con.execute(
+            "SELECT p.race_id, p.bet_type, p.combo FROM payouts p JOIN races r USING(race_id) "
+            f"WHERE p.bet_type IN ({','.join('?' * len(names))}) AND r.race_date=?", (*names, day)):
+        bt = names[bet]
+        if combo in pos[bt]:
+            win.setdefault(rid, {}).setdefault(bt, []).append(pos[bt][combo])
+    status = dict(con.execute("SELECT race_id, res_status FROM races WHERE race_date=?", (day,)).fetchall())
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    n = 0
+    for v in payload["venues"]:
+        for r in v["races"]:
+            rid = f"{day.replace('-', '')}_{v['code']:02d}_{r['no']:02d}"
+            if status.get(rid) is None:
+                continue  # 成績がまだ無い
+            r["res"] = {bt: sorted(ix) for bt, ix in win.get(rid, {}).items()}
+            if status[rid] == "中止":
+                r["void"] = True
+            n += 1
+    payload["results"] = True
+    path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    return n
+
+
 def _race_entry(r: dict, meta: dict) -> dict:
     p = {bt: [round(float(x), DIGITS) for x in r["probs"][bt]] for bt in combos.BET_TYPES}
     # 推奨のしきい値は展示の情報がそろった状態で決めたもの。展示前の予測には推奨を付けない
@@ -26,7 +72,7 @@ def _race_entry(r: dict, meta: dict) -> dict:
     return entry
 
 
-def write_day(day: str, races: list[dict], meta: dict) -> dict:
+def write_day(day: str, races: list[dict], meta: dict, boats: dict | None = None) -> dict:
     """1日分の予測を書き出す。展示後の予測が既にあるレースは、展示前の予測で上書きしない
     （作業用データが消えて展示情報を取り直せなかった場合でも、良い方の予測を残す）。"""
     path = DATA_DIR / f"{day}.json"
@@ -40,6 +86,8 @@ def write_day(day: str, races: list[dict], meta: dict) -> dict:
         before = old.get((r["venue_code"], r["race_no"]))
         if before and before["exhibition"] and not entry["exhibition"] and not entry.get("scratched"):
             entry = before
+        if boats and (r["venue_code"], r["race_no"]) in boats:
+            entry["boats"] = boats[(r["venue_code"], r["race_no"])]
         v = venues.setdefault(r["venue_code"], {"code": r["venue_code"], "name": r["venue_name"], "races": []})
         v["races"].append(entry)
     for v in venues.values():
