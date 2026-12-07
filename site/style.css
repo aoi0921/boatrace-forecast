@@ -20,6 +20,8 @@
   --venue-off-edge: #c9d1da;
   --closed-text: #5f6873;     /* 締切済みのレース（コントラスト4.5以上） */
   --closed-edge: #9aa5b1;
+  --rough: #7438c0;           /* 荒れそう・穴の色 */
+  --rough-soft: #f3ecfd;
   --hit: #1b7a3d;             /* 的中・正解の色 */
   --hit-soft: #e7f6ec;
   /* 艇の色（1白 2黒 3赤 4青 5黄 6緑） */
@@ -50,6 +52,8 @@
     --venue-off-edge: #3a4654;
     --closed-text: #8b97a5;
     --closed-edge: #56606c;
+    --rough: #c39cff;
+    --rough-soft: #2a2140;
     --hit: #5fd08a;
     --hit-soft: #16301f;
   }
@@ -302,10 +306,10 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); ou
   .racers { grid-template-columns: repeat(2, 1fr); }
   /* 振り返りはスマホでは3つの数字を横1列に（場の選択を押し下げすぎない） */
   .review .stats { grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  .review .stats div { padding: 8px; }
-  .review .stats dd { font-size: 1.0625rem; white-space: nowrap; }
-  .review .stats dt { font-size: .6875rem; line-height: 1.35; }
-  .review .stats small { display: none; }
+  .review .stat-btn { padding: 8px; }
+  .review .stat-dd { font-size: 1.0625rem; white-space: nowrap; }
+  .review .stat-dt { font-size: .6875rem; line-height: 1.35; }
+  .review .stat-btn small { display: none; }
 }
 @media (max-width: 340px) {
   .racers { gap: 6px 8px; }
@@ -317,7 +321,7 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); ou
 .venue.venue--done[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .date-pick > span { white-space: nowrap; }
 .race-tag { white-space: nowrap; }
-@media (max-width: 340px) { .race-tag { font-size: .625rem; } }
+@media (max-width: 340px) { .race-tag { font-size: .6875rem; } }
 
 /* ---- 着順と振り返りの所感 ---- */
 .finish { margin: 10px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: .9375rem; }
@@ -338,3 +342,56 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); ou
 .finish .fin-kt { flex-basis: 100%; }
 .rv-bet { font-size: .8125rem; font-weight: 600; color: var(--muted); }
 .result-meta .refresh-inline[hidden] { display: none; }
+
+/* ---- 振り返りの数字（タップで一覧） ---- */
+.stat-btn {
+  display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; min-height: 44px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.08); color: inherit; font: inherit;
+}
+.stat-btn[aria-disabled="true"] { background: transparent; border-style: dashed; box-shadow: none; cursor: default; }
+.notice--rough { border-left: 4px solid var(--rough); }
+.notice--rough b { color: var(--rough); }
+.notice--rough a { color: var(--accent); font-weight: 700; }
+.back-list { margin: 4px 0 8px; }
+.link-btn { background: none; border: 0; padding: 0 4px; min-height: 44px; color: var(--accent); font: inherit; font-weight: 700; text-decoration: underline; }
+#result-title:focus { outline: none; }
+#result-title:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.stat-btn[aria-expanded="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.stat-dt { font-size: .8125rem; color: var(--muted); }
+.stat-dd { font-size: 1.75rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.stat-btn small { font-size: .75rem; color: var(--muted); }
+.stat-more { font-size: .8125rem; color: var(--accent); font-weight: 700; margin-top: 2px; }
+.rv-list { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.rv-list[hidden] { display: none; }
+.rv-list-title { margin: 0 0 6px; font-weight: 700; font-size: .9375rem; }
+.rv-list-title small { display: block; font-weight: 500; font-size: .75rem; color: var(--muted); }
+.rv-venue { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; border-top: 1px dashed var(--line); }
+.rv-venue b { flex: none; width: 3.5em; font-size: .875rem; padding-top: 8px; }
+.rv-races { display: flex; flex-wrap: wrap; gap: 6px; }
+.rv-race {
+  min-width: 52px; min-height: 44px; padding: 2px 8px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface); font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15;
+}
+.rv-race small { font-size: .6875rem; font-weight: 500; color: var(--muted); }
+.rv-race--hit { border-color: var(--hit); background: var(--hit-soft); }
+.rv-race:focus-visible, .stat-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* ---- 荒れそう・穴の候補 ---- */
+.race-tag--rough { color: var(--rough); }
+.legend-chip.legend-chip--rough { border-color: var(--rough); color: var(--rough); background: var(--rough-soft); }
+.legend[hidden] { display: none; }
+.ana { margin: 12px 0 0; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.ana--rough { border: 1px solid var(--rough); border-left-width: 4px; }
+.ana h3 { margin: 0 0 4px; font-size: .9375rem; }
+.ana-lead { margin: 0 0 6px; font-size: .875rem; }
+.ana--rough .ana-lead b { color: var(--rough); }
+.ana-list { list-style: none; margin: 0; padding: 0; }
+.ana-list li { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.ana-list li:first-child { border-top: 0; }
+.ana-list .boat { width: 26px; height: 26px; }
+.ana-p { font-weight: 700; font-variant-numeric: tabular-nums; }
+.ana-rank { font-size: .75rem; color: var(--muted); }
+.ana-list li.hit { box-shadow: inset 0 0 0 2px var(--hit); background: var(--hit-soft); border-radius: 8px; padding-inline: 8px; }
+.ana-hit { position: static; margin-left: auto; }
+.ana-sub { margin: 6px 0 0; font-size: .75rem; color: var(--muted); }

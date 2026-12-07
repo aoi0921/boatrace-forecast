@@ -182,6 +182,18 @@ def write_day(day: str, races: list[dict], meta: dict, boats: dict | None = None
     return payload
 
 
+def _ana_summary() -> dict | None:
+    """穴予想の検証結果（models/ana_valid.json）から、サイトに載せる数字だけを取り出す（回収率は載せない）。"""
+    path = config.MODEL_DIR / "ana_valid.json"
+    if not path.exists():
+        return None
+    v = json.loads(path.read_text(encoding="utf-8"))
+    keep = ("races", "nofav", "ana_hit")
+    return {"rough_line": v["rough_line"], "n_ana": v["n_ana"], "rough_share": v["rough_share"],
+            "bet_types": {bt: {scope: {k: x[k] for k in keep} for scope, x in d.items()}
+                          for bt, d in v["bet_types"].items()}}
+
+
 def write_index(meta: dict) -> None:
     """日付一覧と、券種ごとの成績の集計（検証期間の結果＋公開後の答え合わせ）を書き出す。"""
     live = tracking.summary()
@@ -194,6 +206,7 @@ def write_index(meta: dict) -> None:
                                                             "top10": v["top10"], "baseline": v["baseline"]},
                      "recommended": m["recommended_valid"], "live": (live or {}).get(bt)})
     index = {"dates": sorted(p.stem for p in DATA_DIR.glob("????-??-??.json")),
+             "ana": _ana_summary(),
              "valid_range": meta["valid_range"], "bet_types": bets,
              # 全国24場（開催のない日も同じ順で並べるため）
              "venues": [{"code": c, "name": n} for c, n in sorted(config.VENUES.items())],

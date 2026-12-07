@@ -35,12 +35,13 @@
 
     <section id="review" class="review" aria-labelledby="h-review" hidden>
       <h2 id="h-review"><span><span id="rv-day">この日</span>の振り返り</span><small class="rv-bet" id="rv-bet"></small></h2>
-      <dl class="stats">
-        <div><dt id="rv-rec-dt">推奨の的中</dt><dd id="rv-rec"></dd><small id="rv-rec-sub"></small></div>
-        <div><dt>1位の的中</dt><dd id="rv-top1"></dd><small id="rv-top1-sub"></small></div>
-        <div><dt>上位10組に正解</dt><dd id="rv-top10"></dd><small id="rv-top10-sub"></small></div>
-      </dl>
-      <p class="model-sub review-sub">「1位」は予測1位の組み合わせのこと。レースを選ぶと、正解が予測の何位だったかを確かめられます。</p>
+      <p class="model-sub review-sub">数字をタップすると、どのレースかの一覧が開きます。「1位」は予測1位の組み合わせのこと。</p>
+      <div class="stats stats--btns" role="group" aria-label="タップするとレースの一覧が開きます">
+        <button type="button" class="stat-btn" data-kind="rec" aria-expanded="false" aria-controls="rv-list"><span class="stat-dt" id="rv-rec-dt">推奨の的中</span><span class="stat-dd" id="rv-rec"></span><small id="rv-rec-sub"></small><span class="stat-more" aria-hidden="true">レースを見る ▾</span></button>
+        <button type="button" class="stat-btn" data-kind="top1" aria-expanded="false" aria-controls="rv-list"><span class="stat-dt">1位の的中</span><span class="stat-dd" id="rv-top1"></span><small id="rv-top1-sub"></small><span class="stat-more" aria-hidden="true">レースを見る ▾</span></button>
+        <button type="button" class="stat-btn" data-kind="top10" aria-expanded="false" aria-controls="rv-list"><span class="stat-dt">上位10組に正解</span><span class="stat-dd" id="rv-top10"></span><small id="rv-top10-sub"></small><span class="stat-more" aria-hidden="true">レースを見る ▾</span></button>
+      </div>
+      <div id="rv-list" class="rv-list" hidden></div>
     </section>
     <p id="review-wait" class="notice" hidden>この日の結果はまだ取り込まれていません。取り込まれると、ここに答え合わせが表示されます（更新用のPCが起動しているときに自動で取り込みます）。</p>
 
@@ -63,6 +64,10 @@
         <span class="legend-chip legend-chip--closed" aria-hidden="true">締切</span>
         <span>＝締切後のレース。結果が入ると「結果」「的中」に変わります（約15〜30分後）</span>
       </p>
+      <p id="legend-rough" class="legend" hidden>
+        <span class="legend-chip legend-chip--rough" aria-hidden="true">荒れ</span>
+        <span id="legend-rough-text">＝荒れそうなレース（本命が2着以内に入る確率が50%未満）</span>
+      </p>
       <p id="legend-hit" class="legend" hidden>
         <span class="legend-chip legend-chip--hit" aria-hidden="true">的中</span>
         <span id="legend-hit-text">＝予測1位の組み合わせが当たったレース</span>
@@ -71,9 +76,10 @@
 
     <section id="result" class="result" hidden>
       <div class="result-head">
-        <h2 id="result-title"></h2>
+        <h2 id="result-title" tabindex="-1"></h2>
         <span id="badge" class="badge" hidden>推奨レース</span>
       </div>
+      <p id="back-list-wrap" class="back-list" hidden><button type="button" id="back-list" class="link-btn">← 振り返りの一覧に戻る</button></p>
       <p id="result-live" class="sr-only" aria-live="polite"></p>
       <p id="closed-note" class="notice" hidden></p>
       <p id="finish" class="finish" hidden></p>
@@ -89,11 +95,18 @@
       <p id="scratched" class="notice notice--warn" hidden></p>
       <div id="bets-mini" class="bet-tabs bet-tabs--mini" role="group" aria-label="券種を切り替える"></div>
       <p id="pre-exhibit" class="notice" hidden>展示航走（レース直前の試し走り）の前の予測です。展示の情報が入ると数字が変わることがあります。推奨レースかどうかは、展示の情報が入ってから判定します。</p>
+      <p id="rough-note" class="notice notice--rough" hidden><b>荒れそうなレースです。</b> <a href="#ana" id="to-ana">穴の候補を見る ↓</a></p>
       <p id="hint" class="hint"></p>
       <div class="ranking-head" aria-hidden="true">
         <span>順位</span><span>組み合わせ</span><span></span><span>確率</span><span>累計</span>
       </div>
       <ol id="ranking" class="ranking"></ol>
+      <section id="ana" class="ana" aria-labelledby="h-ana" hidden>
+        <h3 id="h-ana" tabindex="-1">穴の候補</h3>
+        <p id="ana-lead" class="ana-lead"></p>
+        <ol id="ana-list" class="ana-list"></ol>
+        <p id="ana-sub" class="ana-sub"></p>
+      </section>
       <div class="result-foot">
         <a class="back" href="#h-race" id="back">別のレースを見る</a>
         <a class="back" href="#result" id="to-top">上位へ戻る</a>
