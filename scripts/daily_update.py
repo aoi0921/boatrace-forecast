@@ -86,7 +86,8 @@ def main() -> int:
     has_program = con.execute("SELECT 1 FROM races WHERE race_date=? LIMIT 1", (today.isoformat(),)).fetchone()
     races = predict.predict_day(con, today.isoformat(), manual.scratched) if has_program else []
     if races:
-        sitegen.write_day(today.isoformat(), races, meta, sitegen.racers(con, today.isoformat()))
+        sitegen.write_day(today.isoformat(), races, meta, sitegen.racers(con, today.isoformat()),
+                          sitegen.deadlines(con, today.isoformat()))
         print(f"予測を書き出し: {len(races)}レース（展示反映 {sum(r['has_exhibition'] for r in races)}）")
     sitegen.write_index(meta)
     prune_work_dir(today)

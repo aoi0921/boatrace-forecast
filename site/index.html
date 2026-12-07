@@ -13,10 +13,14 @@
     <div class="wrap">
       <h1>ボートレース 確率予測</h1>
       <p class="lead">選んだレースの組み合わせを、予測確率の高い順にすべて表示します。</p>
-      <label class="date-pick">
-        <span>開催日</span>
-        <select id="date"></select>
-      </label>
+      <div class="header-row">
+        <label class="date-pick">
+          <span>開催日</span>
+          <select id="date"></select>
+        </label>
+        <button type="button" id="refresh" class="refresh js-refresh">↻ 最新に更新</button>
+      </div>
+      <p id="refresh-note" class="refresh-note" aria-live="polite"></p>
     </div>
   </header>
 
@@ -54,6 +58,11 @@
         <span class="legend-chip" aria-hidden="true">推奨</span>
         <span id="legend-text">＝推奨レース</span>
       </p>
+      <p id="legend-closed" class="legend" hidden>
+        <span class="legend-chip legend-chip--closed" aria-hidden="true">締切</span>
+        <span>＝締切を過ぎたレース（選べません）。時刻は締切の予定で、遅れは反映しません。答え合わせは翌日以降にこの日を選ぶと見られます</span>
+      </p>
+      <p id="venue-done" class="notice" hidden>この場の本日のレースはすべて締切予定時刻を過ぎました。結果の答え合わせは、翌日以降に開催日でこの日を選ぶと見られます。</p>
       <p id="legend-hit" class="legend" hidden>
         <span class="legend-chip legend-chip--hit" aria-hidden="true">的中</span>
         <span id="legend-hit-text">＝予測1位の組み合わせが当たったレース</span>
@@ -67,7 +76,8 @@
       </div>
       <p id="result-live" class="sr-only" aria-live="polite"></p>
       <p id="outcome" class="outcome" hidden></p>
-      <p id="result-meta" class="result-meta"></p>
+      <p id="result-meta" class="result-meta"><span id="result-meta-text"></span> <button type="button" class="refresh-inline js-refresh">↻ 更新</button></p>
+      <p id="closed-note" class="notice notice--warn" hidden>締切予定時刻を過ぎました。この予測は参考として表示しています。</p>
       <h3 class="racers-title" id="h-racers">出走選手</h3>
       <ul id="racers" class="racers" aria-labelledby="h-racers"></ul>
       <p id="scratched" class="notice notice--warn" hidden></p>

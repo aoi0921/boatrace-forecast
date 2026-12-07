@@ -86,7 +86,8 @@
   function formatDate(iso) {
     const d = new Date(iso + "T00:00:00");
     const w = "日月火水木金土"[d.getDay()];
-    return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（${w}）`;
+    const y = d.getFullYear() === new Date().getFullYear() ? "" : `${d.getFullYear()}年`; // 今年なら年を省く
+    return `${y}${d.getMonth() + 1}月${d.getDate()}日（${w}）`;
   }
 
   async function getJSON(path) {
@@ -130,6 +131,13 @@
 
   // 日本時間の今日（YYYY-MM-DD）
   const todayJST = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Tokyo" });
+
+  // 日本時間の今の時刻（HH:MM）
+  const nowJST = () =>
+    new Date().toLocaleTimeString("ja-JP", { timeZone: "Asia/Tokyo", hour12: false, hour: "2-digit", minute: "2-digit" });
+  const spokenTime = (t) => `${Number(t.slice(0, 2))}時${Number(t.slice(3))}分`;
+  // 締切を過ぎたレース（当日だけ。過去の日は振り返りのため選べる）
+  const isClosed = (r) => Boolean(r.t) && state.date === todayJST() && nowJST() >= r.t;
 
   const betInfo = () => (state.index ? state.index.bet_types.find((b) => b.key === state.bet) : null);
   const isRec = (r) => Boolean(r.rec && r.rec[state.bet]);
@@ -266,10 +274,15 @@
         box.appendChild(b);
         continue;
       }
-      const rec = v.races.filter(isRec).length;
-      b.className = "venue";
+      // 当日は締切前のレースだけで推奨を数える。全レース締切済みの場は「本日終了」（中身は見られる）
+      const open = v.races.filter((r) => !isClosed(r));
+      const rec = open.filter(isRec).length;
+      const done = open.length === 0;
+      b.className = "venue" + (done ? " venue--done" : "");
       b.setAttribute("aria-pressed", String(code === state.venue));
-      b.innerHTML = `<span>${name}</span>` + (rec ? `<small>推奨 ${rec}</small>` : "");
+      b.setAttribute("aria-label", `${name}${done ? "（本日のレースはすべて締切）" : rec ? `（推奨${rec}レース）` : ""}`);
+      b.innerHTML = `<span>${name}</span>` +
+        (done ? '<small class="venue-done">本日終了</small>' : rec ? `<small>推奨 ${rec}</small>` : "");
       b.addEventListener("click", () => selectVenue(code));
       box.appendChild(b);
     }
@@ -287,21 +300,36 @@
       box.innerHTML = '<p class="empty">先にレース場を選んでください。</p>';
       return;
     }
+    let closedAny = false;
     for (const r of v.races) {
       const rec = isRec(r);
       const hit = isHit(r);
       const b = document.createElement("button");
       b.type = "button";
+      const time = r.t ? `<span class="race-time">${r.t}</span>` : "";
+      if (isClosed(r)) {
+        // 締切を過ぎたレースは押せない。「締切」の文字と点線の枠で示す（見ている最中に締切を過ぎたら選択の枠は残す）
+        closedAny = true;
+        b.className = "race race--closed";
+        b.disabled = true;
+        if (r.no === state.race) b.setAttribute("aria-pressed", "true");
+        b.setAttribute("aria-label", `${r.no}レース、締切済み（予定${spokenTime(r.t)}）${rec ? "、推奨レース" : ""}、選べません`);
+        b.innerHTML = `${r.no}R${time}<small class="race-tag" aria-hidden="true">締切${rec ? "・推奨" : ""}</small>`;
+        box.appendChild(b);
+        continue;
+      }
       b.className = "race" + (rec ? " race--rec" : "") + (hit ? " race--hit" : "");
       b.setAttribute("aria-pressed", String(r.no === state.race));
       const notes = [rec ? "推奨レース" : "", hit ? "1位の組が的中" : ""].filter(Boolean).join("・");
-      b.setAttribute("aria-label", `${r.no}レース${notes ? `（${notes}）` : ""}`);
+      b.setAttribute("aria-label", `${r.no}レース${r.t && state.date === todayJST() ? `、締切予定${spokenTime(r.t)}` : ""}${notes ? `（${notes}）` : ""}`);
       // 推奨と的中が両方付くときも1行にまとめ、ボタンの高さをそろえる
       const tags = [rec ? "推奨" : "", hit ? '<span class="race-tag--hit">的中</span>' : ""].filter(Boolean).join("・");
-      b.innerHTML = `${r.no}R` + (tags ? `<small class="race-tag" aria-hidden="true">${tags}</small>` : "");
+      b.innerHTML = `${r.no}R${time}` + (tags ? `<small class="race-tag" aria-hidden="true">${tags}</small>` : "");
       b.addEventListener("click", () => selectRace(r.no));
       box.appendChild(b);
     }
+    $("legend-closed").hidden = !closedAny;
+    $("venue-done").hidden = !v.races.every(isClosed);
   }
 
   // ---- 結果（全組み合わせ） ----
@@ -328,9 +356,11 @@
     $("scratched").textContent = gone.length
       ? `欠場：${gone.map((n) => n + "号艇").join("・")}。欠場の艇を含む組み合わせは除いて計算しています。`
       : "";
-    $("result-meta").textContent =
+    $("result-meta-text").textContent =
+      (r.t ? `締切予定 ${r.t}。` : "") +
       (r.exhibition ? "展示の情報を反映した予測です。" : "") +
       `${formatStamp(state.day.generated_at)} 作成`;
+    $("closed-note").hidden = !isClosed(r);
 
     renderRacers(r, gone);
 
@@ -464,13 +494,19 @@
     scrollToEl($("result"), "start");
   }
 
-  async function loadDay(date) {
+  async function loadDay(date, quiet = false) {
     state.date = date;
-    $("venues").innerHTML = '<p class="empty">読み込み中…</p>';
+    if (!quiet) $("venues").innerHTML = '<p class="empty">読み込み中…</p>';
     state.day = await getJSON(`data/${date}.json`);
     if (!currentVenue()) {
       state.venue = null;
       state.race = null;
+    }
+    // 開いた時点（更新ボタン以外）で締切を過ぎているレースは選ばない。理由を一文で示す
+    const cur = currentVenue() && currentVenue().races.find((x) => x.no === state.race);
+    if (!quiet && cur && isClosed(cur)) {
+      state.race = null;
+      $("refresh-note").textContent = `${cur.no}Rは締切予定時刻（${cur.t}）を過ぎたため、選んでいません`;
     }
     $("generated").textContent = `予測の作成: ${formatStamp(state.day.generated_at)}`;
     writeHash();
@@ -480,6 +516,48 @@
     renderResult();
   }
 
+  // 日付の一覧（新しい日付を上に）
+  function fillDates() {
+    const dates = state.index.dates.slice().reverse();
+    $("date").innerHTML = dates.map((d) => `<option value="${d}">${formatDate(d)}</option>`).join("");
+    return dates;
+  }
+
+  // 「最新に更新」：ページを開いたまま、最新の予測データを読み込み直す（選んでいる場・レースはそのまま）
+  let refreshing = false;
+  async function refresh() {
+    if (refreshing) return; // 二度押し防止（押したボタンからフォーカスを外さないよう disabled にはしない）
+    refreshing = true;
+    const btns = document.querySelectorAll(".js-refresh");
+    const note = $("refresh-note");
+    btns.forEach((b) => { b.setAttribute("aria-busy", "true"); b.dataset.label = b.textContent; b.textContent = "↻ 更新中…"; });
+    const before = state.day && state.day.generated_at;
+    try {
+      const latestBefore = state.index && state.index.dates[state.index.dates.length - 1];
+      state.index = await getJSON("data/index.json");
+      renderModel();
+      const dates = fillDates();
+      // 最新の日を見ていて、新しい日の予測が出ていればそちらへ
+      const date = !state.date || (state.date === latestBefore && dates[0] !== latestBefore) ? dates[0] : state.date;
+      $("date").value = date;
+      await loadDay(date, true);
+      const g = state.day.generated_at;
+      const ageMin = (Date.now() - new Date(g + ":00+09:00").getTime()) / 60000;
+      // 40分＝15分おきの更新を2回分逃した目安
+      note.textContent = g !== before
+        ? `新しい予測に入れ替えました（${formatStamp(g)} 作成）`
+        : ageMin > 40 && date === todayJST()
+          ? `新しい予測はまだありません（${formatStamp(g)} 作成）。更新用のPCが止まっているかもしれません`
+          : `今の予測が最新です（${formatStamp(g)} 作成・${nowJST()} 確認）`;
+    } catch (e) {
+      console.error(e);
+      note.textContent = "読み込めませんでした。電波のよい所でもう一度お試しください。";
+    } finally {
+      btns.forEach((b) => { b.removeAttribute("aria-busy"); b.textContent = b.dataset.label; });
+      refreshing = false;
+    }
+  }
+
   async function init() {
     const h = readHash();
     if (BET_KEYS.includes(h.t)) state.bet = h.t;
@@ -487,14 +565,13 @@
     try {
       state.index = await getJSON("data/index.json");
       renderModel();
-      const dates = state.index.dates.slice().reverse(); // 新しい日付を上に
       const sel = $("date");
+      const dates = fillDates();
       if (dates.length === 0) {
         sel.disabled = true;
         showError("まだ予測がありません。開催日の朝7時ごろから順に表示されます。");
         return;
       }
-      sel.innerHTML = dates.map((d) => `<option value="${d}">${formatDate(d)}</option>`).join("");
       const date = dates.includes(h.d) ? h.d : dates[0];
       sel.value = date;
       state.venue = h.v;
@@ -505,6 +582,19 @@
           showError("この日の予測データを読み込めませんでした。時間をおいて再読み込みしてください。");
         })
       );
+      document.querySelectorAll(".js-refresh").forEach((b) => b.addEventListener("click", refresh));
+      // 締切を過ぎたレースを押せない状態にするため、毎分0秒すぎに描き直す（当日だけ）。
+      // スマホで裏に回すとタイマーが止まるので、画面に戻ったときにも描き直す
+      const tick = () => {
+        if (state.day && state.date === todayJST()) {
+          renderVenues();
+          renderRaces();
+          renderResult();
+        }
+      };
+      const schedule = () => setTimeout(() => { tick(); schedule(); }, 60000 - (Date.now() % 60000) + 200);
+      schedule();
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
       $("back").addEventListener("click", (e) => {
         e.preventDefault();
         scrollToEl($("h-race"), "start");

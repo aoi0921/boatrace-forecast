@@ -18,6 +18,8 @@
   --venue-on-edge: #aeb8c4;   /* 開催場の枠（背景との差をはっきり） */
   --venue-off-text: #6b7480;  /* 開催なしの場の文字・枠（一段下げる） */
   --venue-off-edge: #c9d1da;
+  --closed-text: #5f6873;     /* 締切済みのレース（コントラスト4.5以上） */
+  --closed-edge: #9aa5b1;
   --hit: #1b7a3d;             /* 的中・正解の色 */
   --hit-soft: #e7f6ec;
   /* 艇の色（1白 2黒 3赤 4青 5黄 6緑） */
@@ -46,6 +48,8 @@
     --venue-on-edge: #4a5868;
     --venue-off-text: #7d8996;
     --venue-off-edge: #3a4654;
+    --closed-text: #8b97a5;
+    --closed-edge: #56606c;
     --hit: #5fd08a;
     --hit-soft: #16301f;
   }
@@ -65,6 +69,21 @@ body {
 .site-header { background: var(--surface); border-bottom: 1px solid var(--line); padding: 20px 0 16px; }
 h1 { font-size: 1.5rem; margin: 0 0 4px; letter-spacing: .02em; }
 .lead { margin: 0 0 12px; color: var(--muted); }
+.header-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.date-pick { min-width: 0; }
+.date-pick select { min-width: 0; max-width: 100%; }
+.refresh-inline {
+  min-height: 32px; padding: 0 10px; margin-left: 4px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--accent); font-weight: 700; font-size: .8125rem; white-space: nowrap;
+}
+.refresh-inline:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.refresh {
+  min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--accent);
+  background: var(--surface); color: var(--accent); font-weight: 700; white-space: nowrap;
+}
+.refresh:disabled { opacity: .6; cursor: progress; }
+.refresh:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.refresh-note { margin: 6px 0 0; font-size: .8125rem; color: var(--muted); min-height: 1.3em; }
 .date-pick { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .date-pick select {
   font: inherit; min-height: 44px; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line);
@@ -130,6 +149,21 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); ou
 .legend[hidden] { display: none; }
 .legend-chip--hit, .legend-chip.legend-chip--hit { border-color: var(--hit); color: var(--hit); }
 .race-tag--hit { color: var(--hit); }
+.race-time { display: block; font-size: .75rem; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 2px; }
+/* 締切を過ぎたレース：押せない。色だけでなく「締切」の文字と点線の枠で示す */
+.race.race--closed {
+  border-style: dashed; border-width: 1.5px; border-color: var(--closed-edge);
+  color: var(--closed-text); cursor: default; font-weight: 500;
+  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--line) 45%, transparent) 6px 7px);
+}
+.race.race--closed[aria-pressed="true"] { border-style: solid; border-color: var(--accent); }
+.race--closed .race-tag, .race--closed .race-time { color: var(--closed-text); }
+.legend-chip.legend-chip--closed { border: 1px dashed var(--closed-text); color: var(--closed-text); }
+/* 全レース締切済みの場：押せるが一段控えめに */
+.venue.venue--done { border-color: var(--venue-off-edge); box-shadow: none; font-weight: 500; }
+.venue .venue-done { color: var(--closed-text); font-size: .6875rem; }
+.race { min-height: 54px; }
+#venue-done { margin-top: 8px; }
 .race.race--hit:not(.race--rec) { border-color: var(--hit); }
 .legend-chip {
   flex: none; border: 2px solid var(--rec); color: var(--rec); border-radius: 6px;
@@ -282,3 +316,7 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); ou
   .racers .rcls { font-size: .6875rem; padding: 0 3px; }
 }
 .racers[hidden], .racers-title[hidden] { display: none; }
+.venue.venue--done[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.date-pick > span { white-space: nowrap; }
+.race-tag { white-space: nowrap; }
+@media (max-width: 340px) { .race-tag { font-size: .625rem; } }

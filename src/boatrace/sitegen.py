@@ -16,6 +16,12 @@ DIGITS = 5  # 確率の小数桁（3連単は 0.1% 未満の組も多いので�
 BAR_SCALE = {"nirenpuku": 0.5, "sanrenpuku": 0.3, "sanrentan": 0.15}  # 確率バーが満タンになる確率（券種ごと共通）
 
 
+def deadlines(con, day: str) -> dict[tuple[int, int], str]:
+    """(場コード, レース番号) → 締切予定時刻 'HH:MM'（番組表の予定。遅れは反映しない）。"""
+    return {(jcd, rno): t[:5] for jcd, rno, t in con.execute(
+        "SELECT venue_code, race_no, deadline_time FROM races WHERE race_date=?", (day,)) if t}
+
+
 def racers(con, day: str) -> dict[tuple[int, int], list[dict]]:
     """(場コード, レース番号) → 1〜6号艇の選手名と級別。番組表（レース前に公開）の情報だけを使う。"""
     out: dict[tuple[int, int], list[dict]] = {}
@@ -72,7 +78,8 @@ def _race_entry(r: dict, meta: dict) -> dict:
     return entry
 
 
-def write_day(day: str, races: list[dict], meta: dict, boats: dict | None = None) -> dict:
+def write_day(day: str, races: list[dict], meta: dict, boats: dict | None = None,
+              times: dict | None = None) -> dict:
     """1日分の予測を書き出す。展示後の予測が既にあるレースは、展示前の予測で上書きしない
     （作業用データが消えて展示情報を取り直せなかった場合でも、良い方の予測を残す）。"""
     path = DATA_DIR / f"{day}.json"
@@ -88,6 +95,8 @@ def write_day(day: str, races: list[dict], meta: dict, boats: dict | None = None
             entry = before
         if boats and (r["venue_code"], r["race_no"]) in boats:
             entry["boats"] = boats[(r["venue_code"], r["race_no"])]
+        if times and (r["venue_code"], r["race_no"]) in times:
+            entry["t"] = times[(r["venue_code"], r["race_no"])]
         v = venues.setdefault(r["venue_code"], {"code": r["venue_code"], "name": r["venue_name"], "races": []})
         v["races"].append(entry)
     for v in venues.values():
