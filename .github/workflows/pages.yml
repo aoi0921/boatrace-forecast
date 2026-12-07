@@ -33,4 +33,11 @@ jobs:
         with:
           path: site
       - id: deploy
+        continue-on-error: true   # GitHub 側の一時的な失敗があるため、1回だけやり直す
+        uses: actions/deploy-pages@v4
+      - name: 少し待ってからやり直す
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: deploy_retry
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
