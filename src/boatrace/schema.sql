@@ -116,3 +116,17 @@ CREATE TABLE IF NOT EXISTS fetch_log (
     fetched_at TEXT NOT NULL,
     PRIMARY KEY (source, key)
 );
+
+-- 当日の結果ページ（表示・振り返りの所感のためだけ。予測の特徴量には使わない）
+CREATE TABLE IF NOT EXISTS live_results (
+    race_id      TEXT PRIMARY KEY,
+    status       TEXT NOT NULL,          -- ok / void
+    finish       TEXT,                   -- 着順の艇番（例 '1,2,3,5,6,4'）
+    technique    TEXT,                   -- 決まり手
+    courses      TEXT,                   -- JSON {コース: 艇番}
+    st           TEXT,                   -- JSON {艇番: ST（Fは負値）}
+    wind_speed_m REAL,
+    wave_cm      REAL,
+    weather      TEXT,
+    fetched_at   TEXT
+);

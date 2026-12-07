@@ -34,10 +34,10 @@
     </section>
 
     <section id="review" class="review" aria-labelledby="h-review" hidden>
-      <h2 id="h-review"><span><span id="rv-day">この日</span>の振り返り（<span id="rv-bet"></span>）</span></h2>
+      <h2 id="h-review"><span><span id="rv-day">この日</span>の振り返り</span><small class="rv-bet" id="rv-bet"></small></h2>
       <dl class="stats">
-        <div><dt>推奨で1位が的中</dt><dd id="rv-rec"></dd><small id="rv-rec-sub"></small></div>
-        <div><dt>1位が的中（全レース）</dt><dd id="rv-top1"></dd><small id="rv-top1-sub"></small></div>
+        <div><dt id="rv-rec-dt">推奨の的中</dt><dd id="rv-rec"></dd><small id="rv-rec-sub"></small></div>
+        <div><dt>1位の的中</dt><dd id="rv-top1"></dd><small id="rv-top1-sub"></small></div>
         <div><dt>上位10組に正解</dt><dd id="rv-top10"></dd><small id="rv-top10-sub"></small></div>
       </dl>
       <p class="model-sub review-sub">「1位」は予測1位の組み合わせのこと。レースを選ぶと、正解が予測の何位だったかを確かめられます。</p>
@@ -54,15 +54,15 @@
     <section aria-labelledby="h-race">
       <h2 id="h-race"><span class="step">3</span>レースを選ぶ</h2>
       <div id="races" class="race-row" role="group" aria-labelledby="h-race"></div>
+      <p id="venue-done" class="notice" hidden>この場の本日のレースはすべて締切を過ぎました。レースを選ぶと、結果と振り返りが見られます。</p>
       <p class="legend">
         <span class="legend-chip" aria-hidden="true">推奨</span>
         <span id="legend-text">＝推奨レース</span>
       </p>
       <p id="legend-closed" class="legend" hidden>
         <span class="legend-chip legend-chip--closed" aria-hidden="true">締切</span>
-        <span>＝締切を過ぎたレース（選べません）。時刻は締切の予定で、遅れは反映しません。答え合わせは翌日以降にこの日を選ぶと見られます</span>
+        <span>＝締切後のレース。結果が入ると「結果」「的中」に変わります（約15〜30分後）</span>
       </p>
-      <p id="venue-done" class="notice" hidden>この場の本日のレースはすべて締切予定時刻を過ぎました。結果の答え合わせは、翌日以降に開催日でこの日を選ぶと見られます。</p>
       <p id="legend-hit" class="legend" hidden>
         <span class="legend-chip legend-chip--hit" aria-hidden="true">的中</span>
         <span id="legend-hit-text">＝予測1位の組み合わせが当たったレース</span>
@@ -75,9 +75,15 @@
         <span id="badge" class="badge" hidden>推奨レース</span>
       </div>
       <p id="result-live" class="sr-only" aria-live="polite"></p>
+      <p id="closed-note" class="notice" hidden></p>
+      <p id="finish" class="finish" hidden></p>
       <p id="outcome" class="outcome" hidden></p>
+      <section id="review-note" class="review-note" aria-labelledby="h-review-note" hidden>
+        <h3 id="h-review-note">振り返りの所感</h3>
+        <ul id="review-note-list"></ul>
+        <p class="review-note-sub">決まり手・スタート・展示タイム・予測から自動で作った推測です（理由を断定するものではありません）。</p>
+      </section>
       <p id="result-meta" class="result-meta"><span id="result-meta-text"></span> <button type="button" class="refresh-inline js-refresh">↻ 更新</button></p>
-      <p id="closed-note" class="notice notice--warn" hidden>締切予定時刻を過ぎました。この予測は参考として表示しています。</p>
       <h3 class="racers-title" id="h-racers">出走選手</h3>
       <ul id="racers" class="racers" aria-labelledby="h-racers"></ul>
       <p id="scratched" class="notice notice--warn" hidden></p>

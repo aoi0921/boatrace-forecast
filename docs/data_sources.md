@@ -7,9 +7,11 @@
 | A | 番組表（Bファイル） | 公式一括DL `https://www1.mbrace.or.jp/od2/B/YYYYMM/bYYMMDD.lzh` | LZH圧縮 / Shift_JIS固定長テキスト / 1日1ファイル・全24場 | 登録番号, 年齢, 支部, 体重, 級別, 全国勝率・2連率, 当地勝率・2連率, モーター番号・2連率, ボート番号・2連率, 節の何日目, レース番号, 種別名, 距離, 締切予定時刻 |
 | B | 競走成績（Kファイル） | 公式一括DL `https://www1.mbrace.or.jp/od2/K/YYYYMM/kYYMMDD.lzh` | 同上 | **正解ラベル**（着順・2連複組番/払戻金/人気・全券種払戻）, 展示タイム, 本番の進入コース・ST, レース時の天候・風向・風速・波高, 決まり手 |
 | C | 選手期別成績（ファン手帳） | 公式一括DL `https://www.boatrace.jp/static_extra/pc_static/download/data/kibetsu/fanYYMM.lzh` | LZH / 416バイト固定長 / 半年ごと | 平均ST, コース別（進入回数・2連対率・平均ST・平均ST順位・1着/2着数）, 期の勝率 |
+| E | レース結果ページ（2026-12-07 追加） | `https://www.boatrace.jp/owpc/pc/race/raceresult?rno=&jcd=&hd=` | HTML / 1レース1ページ | 当日の着順, 決まり手, 本番の進入コース・ST, 天候・風・波（**表示と振り返りの所感のためだけ**。予測の特徴量には使わない） |
 | D | 直前情報ページ | `https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno=&jcd=&hd=` | HTML / 1レース1ページ | チルト角, 部品交換, プロペラ, 当日体重・調整重量, スタート展示の進入/ST, 気温, 水温, 天候・風（「nR時点」）, グレード, 最終日判定 |
 
 - A〜C は**公式の一括ダウンロード**（優先ルールに従い最優先）。D は A〜C に無い項目のためだけに使う。
+- E は当日中に結果を見せるためだけに使う（一括ダウンロードの成績は翌日公開のため）。締切の約15分後から1レース1回、3秒間隔で取得し、取れた結果は `live_results` テーブルに分けて保存する。races・entries の `res_` 列には入れない（同じ日の後のレースの予測に結果が混ざらないようにするため）。翌日以降の答え合わせ記録（track.csv）はこれまでどおり一括ダウンロードの成績で行う。
 - LZH は Windows 標準の `tar.exe`（bsdtar）で展開できる。GitHub Actions では `libarchive-tools` を入れる。
 
 ## 2. 利用規約・アクセス方針

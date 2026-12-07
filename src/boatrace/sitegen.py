@@ -9,7 +9,7 @@ import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from . import combos, config, tracking
+from . import combos, config, review, tracking
 
 DATA_DIR = config.SITE_DIR / "data"
 DIGITS = 5  # 確率の小数桁（3連単は 0.1% 未満の組も多いので細かめ）
@@ -32,6 +32,19 @@ def racers(con, day: str) -> dict[tuple[int, int], list[dict]]:
         if 1 <= boat <= 6:
             lst[boat - 1] = {"n": (name or "").replace("　", "").strip(), "c": cls or ""}
     return out
+
+
+def _attach_review_from_k(con, rid: str, r: dict) -> None:
+    """一括ダウンロードの成績（K）から着順・決まり手・所感を書き足す（翌日以降の答え合わせ用）。"""
+    rows = con.execute("SELECT boat_no, res_rank, res_course, res_st FROM entries WHERE race_id=?", (rid,)).fetchall()
+    fin = [b for b, rank, _, _ in sorted((x for x in rows if x[1]), key=lambda x: x[1])]
+    if not fin:
+        return
+    tech, wind = con.execute("SELECT res_technique, res_wind_speed_m FROM races WHERE race_id=?", (rid,)).fetchone()
+    course_of = {b: c for b, _, c, _ in rows if c}
+    st_map = {b: x for b, _, _, x in rows if x is not None}
+    r["fin"], r["kt"] = fin, tech
+    r["note"] = review.make_review(fin, tech, course_of, st_map, _exhibit(con, rid), wind, r["p"])
 
 
 def attach_results(con, day: str) -> int:
@@ -61,8 +74,65 @@ def attach_results(con, day: str) -> int:
             r["res"] = {bt: sorted(ix) for bt, ix in win.get(rid, {}).items()}
             if status[rid] == "中止":
                 r["void"] = True
+            else:
+                _attach_review_from_k(con, rid, r)
             n += 1
     payload["results"] = True
+    path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    return n
+
+
+def _res_index(finish: list[int]) -> dict[str, list[int]]:
+    """着順（艇番）→ 券種ごとの正解の組の位置（LABELS 順）。"""
+    out = {}
+    for bt, (_, labels) in combos.BET_TYPES.items():
+        k = 2 if bt == "nirenpuku" else 3
+        if len(finish) < k:
+            continue
+        top = finish[:k] if bt == "sanrentan" else sorted(finish[:k])
+        lab = "-".join(map(str, top))
+        if lab in labels:
+            out[bt] = [labels.index(lab)]
+    return out
+
+
+def _exhibit(con, race_id: str) -> dict[int, float]:
+    return dict(con.execute("SELECT boat_no, exhibition_time FROM entries WHERE race_id=? "
+                            "AND exhibition_time IS NOT NULL", (race_id,)).fetchall())
+
+
+def attach_live_results(con, day: str) -> int:
+    """当日の結果ページ（live_results）から、終わったレースに結果・決まり手・所感を書き足す。
+    予測の数値は変えない。書き足したレース数を返す。"""
+    path = DATA_DIR / f"{day}.json"
+    if not path.exists():
+        return 0
+    live = {row[0]: row for row in con.execute(
+        "SELECT l.race_id, l.status, l.finish, l.technique, l.courses, l.st, l.wind_speed_m FROM live_results l "
+        "JOIN races r USING(race_id) WHERE r.race_date=?", (day,))}
+    if not live:
+        return 0
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    n = 0
+    for v in payload["venues"]:
+        for r in v["races"]:
+            rid = f"{day.replace('-', '')}_{v['code']:02d}_{r['no']:02d}"
+            row = live.get(rid)
+            if not row:
+                continue
+            _, status, finish, tech, courses, st, wind = row
+            if status == "void":
+                r["res"], r["void"] = {}, True
+                n += 1
+                continue
+            fin = [int(b) for b in finish.split(",") if b]
+            course_of = {int(b): int(c) for c, b in json.loads(courses or "{}").items()}
+            st_map = {int(b): x for b, x in json.loads(st or "{}").items()}
+            r["res"] = _res_index(fin)
+            r["fin"], r["kt"] = fin, tech
+            r["note"] = review.make_review(fin, tech, course_of, st_map, _exhibit(con, rid), wind, r["p"])
+            n += 1
+    payload["live_results"] = True
     path.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return n
 
@@ -79,7 +149,7 @@ def _race_entry(r: dict, meta: dict) -> dict:
 
 
 def write_day(day: str, races: list[dict], meta: dict, boats: dict | None = None,
-              times: dict | None = None) -> dict:
+              times: dict | None = None, now_hm: str | None = None) -> dict:
     """1日分の予測を書き出す。展示後の予測が既にあるレースは、展示前の予測で上書きしない
     （作業用データが消えて展示情報を取り直せなかった場合でも、良い方の予測を残す）。"""
     path = DATA_DIR / f"{day}.json"
@@ -92,6 +162,10 @@ def write_day(day: str, races: list[dict], meta: dict, boats: dict | None = None
         entry = _race_entry(r, meta)
         before = old.get((r["venue_code"], r["race_no"]))
         if before and before["exhibition"] and not entry["exhibition"] and not entry.get("scratched"):
+            entry = before
+        # 締切を過ぎたレースの予測は、締切時点のものに固定して後から書き換えない（後出しにしない）
+        t = (times or {}).get((r["venue_code"], r["race_no"]))
+        if before and t and now_hm and t <= now_hm:
             entry = before
         if boats and (r["venue_code"], r["race_no"]) in boats:
             entry["boats"] = boats[(r["venue_code"], r["race_no"])]

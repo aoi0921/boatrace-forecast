@@ -20,6 +20,9 @@ PROGRAM_LZH_URL = "https://www1.mbrace.or.jp/od2/B/{yyyymm}/b{yymmdd}.lzh"   # �
 RACER_PERIOD_URL = "https://www.boatrace.jp/static_extra/pc_static/download/data/kibetsu/fan{yymm}.lzh"  # 期別成績
 
 # 一括ダウンロードに無い項目（チルト・部品交換・気温・水温・グレード）だけはWebページから取得
+RESULT_URL = "https://www.boatrace.jp/owpc/pc/race/raceresult?rno={rno}&jcd={jcd:02d}&hd={yyyymmdd}"
+RESULT_WAIT_MIN = 15        # 締切からこの分数が過ぎたら結果ページを取りに行く（結果の掲載待ち）
+RESULT_MAX_PER_RUN = 40     # 1回の実行で取りに行く結果ページの上限（PCが止まっていた後の取り戻しでも負荷を抑える）
 BEFOREINFO_URL = "https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno={rno}&jcd={jcd:02d}&hd={yyyymmdd}"
 
 # 公式サイトに負荷をかけないためのアクセス間隔（秒）。CLAUDE.md「数秒空ける」

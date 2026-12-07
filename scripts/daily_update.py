@@ -3,7 +3,7 @@
 1回の実行でやること:
   1. 過去14日の予測の答え合わせ：競走成績(K)を取り込み、state/track.csv を更新（未記録の日だけ）
   2. 当日の番組表(B)と期別成績を取り込む（取得済みなら通信しない）
-  3. 締切が近く、まだ展示が入っていないレースの直前情報を取り直す
+  3. 締切が近く、まだ展示が入っていないレースの直前情報を取り直す。締切から少し経ったレースの結果ページを取る
   4. manual_input.csv の当日分を反映
   5. 当日の全レースを予測し、site/data/<日付>.json と index.json を書き出す
 
@@ -71,6 +71,7 @@ def main() -> int:
         # 3) 締切が近いレースの直前情報
         if not args.skip_beforeinfo:
             print(f"直前情報を更新: {live.refresh_beforeinfo(con, today, now)}レース")
+            print(f"結果を取得: {live.refresh_results(con, today, now)}レース")
     except AccessRestricted as e:
         # 403/429 はアクセスを控える合図。この回は取得をやめ、手元のデータだけで予測を出す
         print(f"アクセス制限の合図を受けたため取得を中止: {e}")
@@ -87,7 +88,8 @@ def main() -> int:
     races = predict.predict_day(con, today.isoformat(), manual.scratched) if has_program else []
     if races:
         sitegen.write_day(today.isoformat(), races, meta, sitegen.racers(con, today.isoformat()),
-                          sitegen.deadlines(con, today.isoformat()))
+                          sitegen.deadlines(con, today.isoformat()), now.strftime("%H:%M"))
+        sitegen.attach_live_results(con, today.isoformat())
         print(f"予測を書き出し: {len(races)}レース（展示反映 {sum(r['has_exhibition'] for r in races)}）")
     sitegen.write_index(meta)
     prune_work_dir(today)

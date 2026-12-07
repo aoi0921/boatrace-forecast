@@ -213,7 +213,7 @@
   // ---- この日の振り返り（答え合わせが済んだ日だけ） ----
   function renderReview() {
     const day = state.day;
-    const has = Boolean(day && day.results);
+    const has = Boolean(day && (day.results || day.live_results)); // live_results＝当日の途中までの結果
     $("review").hidden = !has;
     $("review-wait").hidden = has || !day || state.date >= todayJST();
     $("legend-hit").hidden = !has;
@@ -238,9 +238,10 @@
     const count = (a, b, label) =>
       `<span aria-hidden="true">${a} / ${b}</span><span class="sr-only">${label}${b}レース中${a}レース</span>`;
     const [m, dd] = state.date.split("-").slice(1).map(Number);
-    $("rv-day").textContent = `${m}月${dd}日`;
-    $("rv-rec").innerHTML = recN ? count(recHit, recN, "推奨") : "—";
-    $("rv-rec-sub").textContent = recN ? `推奨${recN}レース中${recHit}レース${ratio(recHit, recN)}` : "この日の推奨レースはありませんでした";
+    $("rv-day").textContent = !day.results ? "今日（ここまで）" : `${m}月${dd}日`;
+    $("rv-rec").innerHTML = recN ? count(recHit, recN, "推奨") : "0件";
+    $("rv-rec-dt").textContent = recN ? "推奨の的中" : "推奨の的中（推奨なし）";
+    $("rv-rec-sub").textContent = recN ? `推奨${recN}レース中${recHit}レース${ratio(recHit, recN)}` : (day.results ? "この日の推奨レースはありませんでした" : "ここまでに結果の出た推奨レースはありません");
     $("rv-top1").innerHTML = count(top1, n, "");
     $("rv-top1-sub").textContent = `${n}レース中${top1}レース${ratio(top1, n)}`;
     $("rv-top10").innerHTML = count(top10, n, "");
@@ -307,18 +308,24 @@
       const b = document.createElement("button");
       b.type = "button";
       const time = r.t ? `<span class="race-time">${r.t}</span>` : "";
-      if (isClosed(r)) {
-        // 締切を過ぎたレースは押せない。「締切」の文字と点線の枠で示す（見ている最中に締切を過ぎたら選択の枠は残す）
-        closedAny = true;
-        b.className = "race race--closed";
-        b.disabled = true;
-        if (r.no === state.race) b.setAttribute("aria-pressed", "true");
-        b.setAttribute("aria-label", `${r.no}レース、締切済み（予定${spokenTime(r.t)}）${rec ? "、推奨レース" : ""}、選べません`);
-        b.innerHTML = `${r.no}R${time}<small class="race-tag" aria-hidden="true">締切${rec ? "・推奨" : ""}</small>`;
+      // 締切を過ぎたレースも選べる。結果が入るまでは「締切」、入ったら「結果」（予測1位が当たれば「的中」）
+      const closed = isClosed(r);
+      if (closed) closedAny = true;
+      if (closed || r.res) {
+        const st = r.void ? "中止" : hit ? '<span class="race-tag--hit">的中</span>' : r.res ? "結果" : "締切";
+        const said = r.void ? "中止" : hit ? "結果あり、予測1位が的中" : r.res ? "結果あり" : "締切済み、結果待ち";
+        // 結果待ちは点線で沈ませ、結果ありはふつうの背景に（的中は面の緑、推奨は枠のオレンジ）
+        b.className = "race race--closed" + (r.res ? " race--done" : " race--wait") + (hit ? " race--hit" : "") + (rec ? " race--rec" : "");
+        b.dataset.no = r.no;
+        b.setAttribute("aria-pressed", String(r.no === state.race));
+        b.setAttribute("aria-label", `${r.no}レース、${r.t ? `${spokenTime(r.t)}締切、` : ""}${said}${rec ? "、推奨レース" : ""}`);
+        b.innerHTML = `${r.no}R${time}<small class="race-tag" aria-hidden="true">${st}${rec ? "・推奨" : ""}</small>`;
+        b.addEventListener("click", () => selectRace(r.no));
         box.appendChild(b);
         continue;
       }
       b.className = "race" + (rec ? " race--rec" : "") + (hit ? " race--hit" : "");
+      b.dataset.no = r.no;
       b.setAttribute("aria-pressed", String(r.no === state.race));
       const notes = [rec ? "推奨レース" : "", hit ? "1位の組が的中" : ""].filter(Boolean).join("・");
       b.setAttribute("aria-label", `${r.no}レース${r.t && state.date === todayJST() ? `、締切予定${spokenTime(r.t)}` : ""}${notes ? `（${notes}）` : ""}`);
@@ -356,11 +363,23 @@
     $("scratched").textContent = gone.length
       ? `欠場：${gone.map((n) => n + "号艇").join("・")}。欠場の艇を含む組み合わせは除いて計算しています。`
       : "";
+    const fixed = isClosed(r) || Boolean(r.res);
     $("result-meta-text").textContent =
       (r.t ? `締切予定 ${r.t}。` : "") +
       (r.exhibition ? "展示の情報を反映した予測です。" : "") +
-      `${formatStamp(state.day.generated_at)} 作成`;
-    $("closed-note").hidden = !isClosed(r);
+      (fixed ? "締切時点の予測です（その後は変わりません）。" : `${formatStamp(state.day.generated_at)} 作成`);
+    $("result-meta").querySelector(".js-refresh").hidden = Boolean(r.res);
+    $("closed-note").hidden = !isClosed(r) || Boolean(r.res);
+    if (isClosed(r) && !r.res) {
+      // 締切から60分を過ぎても結果がないときは、遅れていることを伝える
+      const [h, mi] = r.t.split(":").map(Number);
+      const [nh, nm] = nowJST().split(":").map(Number);
+      const late = nh * 60 + nm - (h * 60 + mi) > 60;
+      $("closed-note").textContent = late
+        ? "結果の取り込みが遅れています。更新用のPCが止まっている可能性があります。結果は公式サイトでもご確認ください。"
+        : "締切を過ぎました。結果はレースの約15〜30分後に入ります（「↻ 更新」で読み込み直せます）。時刻は締切の予定で、遅れは反映しません。";
+    }
+    renderFinish(r);
 
     renderRacers(r, gone);
 
@@ -370,11 +389,12 @@
     const o = outcomeOf(r);
     const winSet = new Set(o ? o.win : []);
     renderOutcome(r, o, rows);
-    $("result-live").textContent =
+    const live = // 読み上げは内容が変わったときだけ入れ直す
       `${title} ${bet.short}${rec ? "、推奨レース" : ""}` +
       (gone.length ? `、${gone.map((n) => n + "号艇").join("・")}欠場` : "") +
       `、1位は${text(rows[0])} ${pct(rows[0].p)}` +
       (o && o.rank ? (o.rank === 1 ? "、的中。正解は予測の1位" : `、結果は${spoken(o.win[0])}で予測の${o.rank}位`) : "");
+    if ($("result-live").textContent !== live) $("result-live").textContent = live;
 
     // バーは券種ごとに共通の物差し（bar_scale で満タン）。1位でも確率が低いレースは短く見える
     const scale = (betInfo() && betInfo().bar_scale) || 0.5;
@@ -425,6 +445,19 @@
       : b.map((n) => `${n}号艇`).join("と");
   }
 
+  // 結果が入ったレース：着順・決まり手と、振り返りの所感（データから決まった型で作った文）
+  function renderFinish(r) {
+    const fin = r.fin || [];
+    $("finish").hidden = fin.length === 0;
+    $("finish").innerHTML = fin.length
+      ? "<b>着順</b>" + fin.slice(0, 3).map((n, k) => `<span class="fin-item">${k + 1}着 ${boat(n)}</span>`).join("") +
+        (r.kt ? `<span class="fin-item fin-kt">決まり手：${esc(r.kt)}</span>` : "")
+      : "";
+    const note = r.note || [];
+    $("review-note").hidden = note.length === 0;
+    $("review-note-list").innerHTML = note.map((t) => `<li>${esc(t)}</li>`).join("");
+  }
+
   // 結果が入ったレース：正解の組と、それが予測の何位だったか
   function renderOutcome(r, o, rows) {
     const el = $("outcome");
@@ -448,10 +481,10 @@
     const tie = o.win.length > 1 ? "（同着）" : "";
     if (o.rank === 1) {
       el.classList.add("outcome--hit");
-      el.innerHTML = `<b><span aria-hidden="true">✓ </span>的中（予測1位）</b>正解 ${combos}${tie}`;
+      el.innerHTML = `<b><span aria-hidden="true">✓ </span>的中！正解は予測の1位</b>${bet.short}の正解 ${combos}${tie}`;
     } else if (o.rank) {
       const out = o.rank > 10 ? "（上位10組の外）" : "";
-      el.innerHTML = `<b>予測 ${o.rank}位${out}</b>正解 ${combos}${tie}（${rows.length}通り中）`;
+      el.innerHTML = `<b>正解は予測の${o.rank}位${out}</b>${bet.short}の正解 ${combos}${tie}（${rows.length}通り中）`;
     } else {
       el.innerHTML = `<b>答え合わせ</b>正解 ${combos}${tie}（欠場の扱いで予測の一覧には入っていません）`;
     }
@@ -501,12 +534,6 @@
     if (!currentVenue()) {
       state.venue = null;
       state.race = null;
-    }
-    // 開いた時点（更新ボタン以外）で締切を過ぎているレースは選ばない。理由を一文で示す
-    const cur = currentVenue() && currentVenue().races.find((x) => x.no === state.race);
-    if (!quiet && cur && isClosed(cur)) {
-      state.race = null;
-      $("refresh-note").textContent = `${cur.no}Rは締切予定時刻（${cur.t}）を過ぎたため、選んでいません`;
     }
     $("generated").textContent = `予測の作成: ${formatStamp(state.day.generated_at)}`;
     writeHash();
@@ -587,9 +614,14 @@
       // スマホで裏に回すとタイマーが止まるので、画面に戻ったときにも描き直す
       const tick = () => {
         if (state.day && state.date === todayJST()) {
+          // 描き直しでレースのボタンのフォーカスが外れないよう、押していたボタンに戻す
+          const a = document.activeElement;
+          const no = a && a.closest && a.closest("#races .race") ? a.dataset.no : null;
           renderVenues();
           renderRaces();
           renderResult();
+          const back = no && $("races").querySelector(`[data-no="${no}"]`);
+          if (back) back.focus({ preventScroll: true });
         }
       };
       const schedule = () => setTimeout(() => { tick(); schedule(); }, 60000 - (Date.now() % 60000) + 200);

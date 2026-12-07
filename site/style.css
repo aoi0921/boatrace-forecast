@@ -150,13 +150,11 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); ou
 .legend-chip--hit, .legend-chip.legend-chip--hit { border-color: var(--hit); color: var(--hit); }
 .race-tag--hit { color: var(--hit); }
 .race-time { display: block; font-size: .75rem; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 2px; }
-/* 締切を過ぎたレース：押せない。色だけでなく「締切」の文字と点線の枠で示す */
-.race.race--closed {
-  border-style: dashed; border-width: 1.5px; border-color: var(--closed-edge);
-  color: var(--closed-text); cursor: default; font-weight: 500;
-  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--line) 45%, transparent) 6px 7px);
-}
-.race.race--closed[aria-pressed="true"] { border-style: solid; border-color: var(--accent); }
+/* 締切後のレース（押せる）：結果待ちは点線で沈ませ、結果ありはふつうの背景に */
+.race.race--closed { background: var(--bg); border-color: var(--closed-edge); color: var(--closed-text); font-weight: 600; }
+.race.race--closed.race--rec { border: 2px solid var(--rec); }
+.race.race--closed.race--hit:not(.race--rec) { border-color: var(--hit); }
+.race.race--closed[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); color: var(--text); }
 .race--closed .race-tag, .race--closed .race-time { color: var(--closed-text); }
 .legend-chip.legend-chip--closed { border: 1px dashed var(--closed-text); color: var(--closed-text); }
 /* 全レース締切済みの場：押せるが一段控えめに */
@@ -320,3 +318,23 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); ou
 .date-pick > span { white-space: nowrap; }
 .race-tag { white-space: nowrap; }
 @media (max-width: 340px) { .race-tag { font-size: .625rem; } }
+
+/* ---- 着順と振り返りの所感 ---- */
+.finish { margin: 10px 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: .9375rem; }
+.finish b { font-size: .8125rem; color: var(--muted); }
+.finish .fin-item { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.finish .boat { width: 24px; height: 24px; font-size: .875rem; }
+.review-note { margin: 12px 0 0; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.review-note h3 { font-size: .9375rem; margin: 0 0 4px; }
+.review-note ul { margin: 0; padding-left: 1.2em; }
+.review-note li { margin: 4px 0; font-size: .9375rem; line-height: 1.6; }
+.review-note-sub { margin: 6px 0 0; font-size: .75rem; color: var(--muted); }
+
+.race.race--wait { border-style: dashed; }
+.race.race--done { background: var(--surface); color: var(--text); }
+.race--done .race-tag { color: var(--text); }
+.race.race--closed.race--hit, .race.race--hit { background: var(--hit-soft); }
+.legend-chip.legend-chip--hit { background: var(--hit-soft); }
+.finish .fin-kt { flex-basis: 100%; }
+.rv-bet { font-size: .8125rem; font-weight: 600; color: var(--muted); }
+.result-meta .refresh-inline[hidden] { display: none; }

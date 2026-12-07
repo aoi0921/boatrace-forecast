@@ -56,3 +56,18 @@ race_id, bet_type（単勝〜3連複）, combo, amount（100円あたり払戻�
 
 ## fetch_log
 取得履歴（source, key, status = ok / not_found / parse_error, note, fetched_at）。
+
+## live_results（当日の結果ページ。2026-12-07 追加）
+
+| 列 | 意味 |
+|---|---|
+| race_id | レースID（主キー） |
+| status | 'ok'＝結果あり / 'void'＝中止・不成立 |
+| finish | 着順の艇番をカンマ区切り（1着から。F・失格・欠場は含めない） |
+| technique | 決まり手 |
+| courses | 進入コース → 艇番（JSON。スタート情報の並び） |
+| st | 艇番 → スタートタイミング（JSON。フライングは負値） |
+| wind_speed_m, wave_cm, weather | レース時の風速・波高・天候 |
+| fetched_at | 取得時刻 |
+
+**予測の特徴量には使わない**（表示と振り返りの所感のためだけ）。翌日の一括ダウンロードの成績が正本。
