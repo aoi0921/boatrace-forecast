@@ -164,6 +164,22 @@
         </details>
         <p class="ai-note">対策の案は、過去のデータで効果を確かめ、良くなったものだけを毎月の学び直しで採り入れます。確かめるまでは予測の数字は変わりません。</p>
       </section>
+      <section id="growth" class="growth" aria-labelledby="h-growth" hidden>
+        <h3 id="h-growth" class="live-title" tabindex="-1">予想AIの成長記録<small class="reflect-scope">反省 → 対策 → 検証 → 採用したか</small></h3>
+        <p id="growth-sub" class="model-sub"></p>
+        <h4 id="h-growth-table" class="reflect-h4">月ごとの当たり具合（<span id="growth-bet"></span>）</h4>
+        <p id="growth-few" class="growth-few" hidden></p>
+        <div class="growth-wrap" tabindex="0" role="region" aria-labelledby="h-growth-table">
+          <table class="growth-table">
+            <caption>当たった割合（下の小さい数字は 当たり/レース数）</caption>
+            <thead><tr><th scope="col">期間</th><th scope="col">推奨</th><th scope="col">1位</th><th scope="col">穴の候補</th></tr></thead>
+            <tbody id="growth-tbody"></tbody>
+          </table>
+        </div>
+        <p id="growth-table-note" class="ai-note"></p>
+        <h4 class="reflect-h4">これまでの記録</h4>
+        <div id="growth-log"></div>
+      </section>
       <p class="caution">過去の答え合わせの結果で、これからも同じになるとは限りません。的中率が高くても、払戻を合わせた収支がプラスになるとは限りません。買い目の数を増やすほど当たりやすくなりますが、1点あたりの払戻は小さくなりがちです。</p>
     </section>
   </main>
@@ -194,6 +210,7 @@
   </section>
 
   <script src="ai.js"></script>
+  <script src="growth.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

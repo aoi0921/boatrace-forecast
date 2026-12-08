@@ -395,6 +395,7 @@
     ["review", "今日の振り返り"],
     ["stats", "当たり具合（精度）"],
     ["reflect", "反省ノート"],
+    ["growth", "成長記録"],
   ];
   function currentRace() {
     const { state } = A();
@@ -435,6 +436,7 @@
           ...w.notes.slice(0, 4).map((x) => `<b>${A().esc(x.label)}</b>：${x.what === "win" ? "1着" : "2着以内"} 予測${p0(x.pred)}→実際${p0(x.actual)}<br><small>対策の案：${A().esc(x.plan)}</small>`),
           "対策の案は、過去のデータで効果を確かめてから予測に採り入れます。確かめるまでは予測の数字は変わりません。"];
       }
+      case "growth": return window.BoatGrowth ? window.BoatGrowth.answer() : ["成長記録はまだ読み込めていません。"];
       case "pick": {
         const pick = parsePick(text);
         if (pick.error) return [pick.error];
@@ -448,6 +450,7 @@
   // 入力の言葉から、何を聞かれたかを決める
   function intent(text) {
     if (parsePick(text)) return "pick";
+    if (/成長|進化|採用|対策/.test(text)) return "growth";
     if (/反省ノート|傾向|ずれ|クセ|癖/.test(text)) return "reflect";
     if (/荒れ/.test(text)) return "rough";
     if (/推奨|おすすめ/.test(text)) return "rec";
@@ -469,6 +472,15 @@
         A().goRace(Number(b.dataset.v), Number(b.dataset.r));
         updateContext();
         if (window.matchMedia("(max-width: 420px)").matches) openPanel(false); // スマホではシートを閉じて、選んだレースを見せる
+      }));
+    // ページ内の欄へ移る（会話を閉じて、その欄の見出しへ）
+    div.querySelectorAll(".ai-jump").forEach((b) =>
+      b.addEventListener("click", () => {
+        const h = $(b.dataset.jump);
+        if (!h) return;
+        openPanel(false);
+        h.scrollIntoView({ block: "start" });
+        h.focus({ preventScroll: true });
       }));
     // AIの回答は吹き出しの先頭から読めるように、利用者の発言は末尾へ
     if (who === "ai") log.scrollTop = div.offsetTop - log.offsetTop - 8;

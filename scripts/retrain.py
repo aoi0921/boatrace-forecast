@@ -27,7 +27,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from boatrace import adjust, calib, combos, config, features, predict  # noqa: E402
+from boatrace import adjust, calib, combos, config, features, growth, predict  # noqa: E402
 from eval_ana import N_ANA, ROUGH_LINE  # noqa: E402
 from train_model import (GAMMA_GRID, all_probs, evaluate, fit, keep_full_races,  # noqa: E402
                          payouts, pick_threshold_by_share, recommend_stats, to_matrix)
@@ -231,6 +231,15 @@ def main() -> int:
     (config.DATA_DIR / "logs").mkdir(parents=True, exist_ok=True)
     (config.DATA_DIR / "logs" / f"retrain_{datetime.now():%Y%m%d}.md").write_bytes(report.encode("utf-8"))
     print(report, flush=True)
+    # 成長記録（予想AI 段階4）に学び直しの結果を残す。失敗しても候補づくりは止めない
+    try:
+        growth.note_retrain(datetime.now().strftime("%Y-%m-%d"), [v_start.isoformat(), T.isoformat()],
+                            {bt: sA["rec"][bt]["hit_rate"] or 0 for bt in LABELS},
+                            {bt: sA["ev"][bt]["logloss"] for bt in LABELS},
+                            {bt: sC["ev"][bt]["logloss"] for bt in LABELS} if sC else None, ok, B["adjust"])
+        growth.write()
+    except Exception as e:  # noqa: BLE001
+        print(f"成長記録の更新に失敗: {e}", flush=True)
     return 0
 
 

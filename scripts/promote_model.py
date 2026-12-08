@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from boatrace import config  # noqa: E402
+from boatrace import config, growth  # noqa: E402
 
 FILES = ("win.txt", "top2.txt", "meta.json", "ana_valid.json")
 OPTIONAL = ("rank_calib.json",)  # 無くても差し替えはできる（予想AIの「過去1年の実績」）
@@ -37,6 +37,12 @@ def main() -> int:
             (config.MODEL_DIR / f).unlink(missing_ok=True)
     new = json.loads((config.MODEL_DIR / "meta.json").read_text(encoding="utf-8"))
     print(f"差し替えました: 学習 {new['train_range'][0]}〜{new['train_range'][1]}（旧モデルは {archive}）")
+    try:  # 成長記録（予想AI 段階4）：反映待ちの学び直しを「採用」にする
+        from datetime import date
+        growth.note_promote(date.today().isoformat(), new["train_range"])
+        growth.write()
+    except Exception as e:  # noqa: BLE001
+        print(f"成長記録の更新に失敗: {e}")
     return 0
 
 

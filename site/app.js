@@ -194,6 +194,7 @@
     if (!m) return;
     const bet = BETS[state.bet];
     $("m-bet").textContent = bet.short;
+    if (window.BoatGrowth) window.BoatGrowth.render(); // 成長記録の表も選んだ券種に合わせる
     const lg = $("legend-rough-text"), an = state.index.ana;
     if (lg && an) lg.textContent = `＝荒れそうなレース（本命が2着以内に入る確率が${pct(roughLine(), 0)}未満）`;
     $("m-range").textContent = `${state.index.valid_range[0]}〜${state.index.valid_range[1]}`;

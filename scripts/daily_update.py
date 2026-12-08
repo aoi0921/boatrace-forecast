@@ -19,7 +19,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from boatrace import config, db, live, manual_input, pipeline, predict, reflection, sitegen, tracking  # noqa: E402
+from boatrace import config, db, growth, live, manual_input, pipeline, predict, reflection, sitegen, tracking  # noqa: E402
 from boatrace.http_client import AccessRestricted  # noqa: E402
 
 RESULT_LOOKBACK_DAYS = 14  # PCを起動しない日が続いても、起動時に14日前までの答え合わせをまとめて取り込む
@@ -47,6 +47,13 @@ def update_reflection(con, day: str) -> None:
         print(f"反省ノート {day}: {n}レースを記録")
     except Exception as e:  # noqa: BLE001
         print(f"::warning::反省ノートの更新に失敗: {e}")
+    # 成長記録：月ごとの反省の控え（その月の初回だけ）と、月ごとの当たり具合の推移
+    try:
+        if growth.note_reflection(day):
+            print(f"成長記録: {day[:7]} の反省ノートを控えました")
+        growth.write()
+    except Exception as e:  # noqa: BLE001
+        print(f"::warning::成長記録の更新に失敗: {e}")
 
 
 def main() -> int:
