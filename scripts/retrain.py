@@ -27,7 +27,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from boatrace import calib, combos, config, features, predict  # noqa: E402
+from boatrace import adjust, calib, combos, config, features, predict  # noqa: E402
 from eval_ana import N_ANA, ROUGH_LINE  # noqa: E402
 from train_model import (GAMMA_GRID, all_probs, evaluate, fit, keep_full_races,  # noqa: E402
                          payouts, pick_threshold_by_share, recommend_stats, to_matrix)
@@ -39,6 +39,9 @@ CANDIDATE_DIR = config.MODEL_DIR / "candidate"
 PASS_NIRENPUKU = 0.40  # 合格ライン：2連複の推奨レースの的中率（CLAUDE.md の目的）
 RECOMMEND_SHARE = 0.15  # 推奨レースの割合：設定を決める半年で全体の約15%になるしきい値（2026-12-08 ユーザー決定）
 LABELS = {bt: labs for bt, (_, labs) in combos.BET_TYPES.items()}
+# 確率の後からの補正（予想AI 段階3。2026-12-09 ユーザー決定で採用）。C1b＝2連複の確率の鋭さだけ。
+# 他の案（1着確率の鋭さ・場ごとの1コース・4〜6コース）は検証で目安を満たさなかった（docs/experiments.md）
+ADJUST_PARTS = ("c1b",)
 
 
 def last_complete_day(con) -> date:
@@ -47,6 +50,18 @@ def last_complete_day(con) -> date:
         "SELECT MAX(r.race_date) FROM races r JOIN payouts p USING(race_id) "
         "WHERE p.bet_type='2連複' AND r.race_date < ?", (date.today().isoformat(),)).fetchone()
     return date.fromisoformat(row[0])
+
+
+def fit_adjust(df: pd.DataFrame, m_win, m_top2, method: str, g2: float, g3: float) -> dict:
+    """補正の値を、学習期間の最後の半年（その半年を除いて学習したモデルにとっては学習外）で決める。
+    失敗しても学び直しは止めず、補正なしで続ける。"""
+    try:
+        pw = m_win.predict(df[features.FEATURES]).reshape(-1, 6)
+        pair = all_probs(df, m_win, m_top2, method, g2, g3)["nirenpuku"]
+        return adjust.fit(df, pw, pair, (g2, g3), parts=ADJUST_PARTS)
+    except Exception as e:  # noqa: BLE001
+        print(f"  補正の当てはめに失敗（補正なしで続けます）: {e}", flush=True)
+        return {}
 
 
 def build_settings(con, df: pd.DataFrame, start: date, end: date) -> dict:
@@ -69,7 +84,9 @@ def build_settings(con, df: pd.DataFrame, start: date, end: date) -> dict:
                                    LABELS["sanrentan"])["logloss"]
                 for g2 in GAMMA_GRID for g3 in GAMMA_GRID}
     g2, g3 = min(gamma_ll, key=gamma_ll.get)
-    probs = all_probs(inner_va, m_win_i, m_top2_i, method, g2, g3)
+    adj = fit_adjust(inner_va, m_win_i, m_top2_i, method, g2, g3)
+    # 推奨のしきい値は、補正後の確率で決める
+    probs = all_probs(inner_va, m_win_i, m_top2_i, method, g2, g3, adjust_params=adj)
     ev = {bt: evaluate(ids, probs[bt], pays[bt], LABELS[bt]) for bt in LABELS}
     th = {bt: pick_threshold_by_share(ev[bt]["_maxp"], RECOMMEND_SHARE) for bt in LABELS}
 
@@ -78,15 +95,17 @@ def build_settings(con, df: pd.DataFrame, start: date, end: date) -> dict:
     m_top2 = fit(train, "y_top2", rounds=iters["top2"])
     print(f"  学習 {start}〜{end}（{len(train) // 6:,}レース） 本数={iters} 方式={method} γ=({g2},{g3}) しきい値={th}",
           flush=True)
-    return {"win": m_win, "top2": m_top2, "method": method, "gamma": [g2, g3], "threshold": th,
+    print(f"  補正 {adj}", flush=True)
+    return {"win": m_win, "top2": m_top2, "method": method, "gamma": [g2, g3], "threshold": th, "adjust": adj,
             "iterations": iters, "train_range": [start.isoformat(), end.isoformat()]}
 
 
 def score(con, test: pd.DataFrame, boosters: dict, method: str, gamma: list, th: dict, start: date, end: date,
-          feats: list[str] | None = None) -> dict:
-    """検証期間での成績（全レース・推奨レース・穴の候補）。feats＝そのモデルが学習した特徴量の一覧。"""
+          feats: list[str] | None = None, adjust_params: dict | None = None) -> dict:
+    """検証期間での成績（全レース・推奨レース・穴の候補）。feats＝そのモデルが学習した特徴量の一覧。
+    adjust_params＝そのモデルの確率の補正（無ければ補正なし）。"""
     ids = to_matrix(test, "race_id")[:, 0]
-    probs = all_probs(test, boosters["win"], boosters["top2"], method, *gamma, feats=feats)
+    probs = all_probs(test, boosters["win"], boosters["top2"], method, *gamma, feats=feats, adjust_params=adjust_params)
     pays = {bt: payouts(con, start.isoformat(), end.isoformat(), name) for bt, (name, _) in combos.BET_TYPES.items()}
     ev = {bt: evaluate(ids, probs[bt], pays[bt], LABELS[bt]) for bt in LABELS}
     rec = {bt: recommend_stats(ev[bt], th[bt]) for bt in LABELS}
@@ -153,7 +172,7 @@ def main() -> int:
 
     print("A. 検証用の学習", flush=True)
     A = build_settings(con, df, a_start, a_end)
-    sA = score(con, test, A, A["method"], A["gamma"], A["threshold"], v_start, T)
+    sA = score(con, test, A, A["method"], A["gamma"], A["threshold"], v_start, T, adjust_params=A["adjust"])
 
     # 今の本番モデル（学習期間が検証期間と重ならないときだけ、同じ期間で比べる）
     cur_meta, cur_b = predict.load_models()
@@ -161,7 +180,7 @@ def main() -> int:
     if cur_meta["train_range"][1] < v_start.isoformat():
         sC = score(con, test, cur_b, cur_meta["method"], cur_meta["gamma"],
                    {bt: m["threshold"] for bt, m in cur_meta["bet_types"].items()}, v_start, T,
-                   feats=cur_meta.get("features"))
+                   feats=cur_meta.get("features"), adjust_params=cur_meta.get("adjust"))
 
     print("B. 本番候補の学習", flush=True)
     B = build_settings(con, df, b_start, T)
@@ -182,7 +201,7 @@ def main() -> int:
     (CANDIDATE_DIR / "top2.txt").write_text(B["top2"].model_to_string(), encoding="utf-8")
     strip = lambda e: {k: v for k, v in e.items() if not k.startswith("_")}  # noqa: E731
     meta = {
-        "method": B["method"], "gamma": B["gamma"], "features": features.FEATURES,
+        "method": B["method"], "gamma": B["gamma"], "features": features.FEATURES, "adjust": B["adjust"],
         "train_range": B["train_range"], "valid_range": [v_start.isoformat(), T.isoformat()],
         "valid_model_train_range": A["train_range"], "iterations": B["iterations"],
         "created_at": datetime.now().isoformat(timespec="minutes"),
@@ -198,7 +217,8 @@ def main() -> int:
              f"- 最新の日 T = {T}。検証は {v_start}〜{T}（直近1年、ランダム分割なし）",
              f"- 検証用モデル A の学習 {A['train_range'][0]}〜{A['train_range'][1]}",
              f"- 本番候補 B の学習 {B['train_range'][0]}〜{B['train_range'][1]}（models/candidate/ に保存。本番はまだ差し替えていない）",
-             f"- 今の本番モデルの学習 {cur_meta['train_range'][0]}〜{cur_meta['train_range'][1]}", ""]
+             f"- 今の本番モデルの学習 {cur_meta['train_range'][0]}〜{cur_meta['train_range'][1]}",
+             f"- 確率の補正（段階3）：A {A['adjust'] or 'なし'} ／ B {B['adjust'] or 'なし'}", ""]
     lines += table("A（新しい作り方）の直近1年の成績", sA) + [""]
     if sC:
         lines += table("今の本番モデルの同じ期間の成績", sC) + [""]

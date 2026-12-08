@@ -14,7 +14,7 @@ from . import combos, config
 TRACK_PATH = config.STATE_DIR / "track.csv"
 FIELDS = ["date", "race_id", "bet_type", "recommended", "exhibition", "top1_hit", "top3_hit", "top10_hit",
           "rough", "ana_hit"]
-ROUGH_LINE = 0.50  # 荒れそう＝本命が2着以内に入る確率がこれ未満（サイトの穴予想と同じ。scripts/eval_ana.py）
+ROUGH_LINE = 0.55  # 荒れそう＝本命が2着以内に入る確率がこれ未満（サイトの穴予想と同じ。scripts/eval_ana.py）
 N_ANA = 3          # 穴の候補の数
 
 

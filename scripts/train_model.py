@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from boatrace import combos, config, features  # noqa: E402
+from boatrace import adjust, combos, config, features  # noqa: E402
 
 INNER_END, INNER_START = "2025-05-06", "2025-05-07"
 TARGET_HIT = 0.45           # 2連複の推奨レースの狙い（合格ライン40〜50%の中央）
@@ -62,14 +62,17 @@ def fit(train: pd.DataFrame, target: str, valid: pd.DataFrame | None = None, rou
 
 
 def all_probs(df: pd.DataFrame, m_win, m_top2, pair_method: str, g2: float, g3: float,
-              feats: list[str] | None = None) -> dict:
-    """券種 → (レース数, 組み合わせ数) の確率。feats＝モデルが学習した特徴量の一覧（省略時は今の一覧）。"""
+              feats: list[str] | None = None, adjust_params: dict | None = None) -> dict:
+    """券種 → (レース数, 組み合わせ数) の確率。feats＝モデルが学習した特徴量の一覧（省略時は今の一覧）。
+    adjust_params＝確率の後からの補正（src/boatrace/adjust.py。predict.race_probs と同じ掛け方）。"""
     feats = feats or features.FEATURES
     pw = m_win.predict(df[feats]).reshape(-1, 6)
     if pair_method == "win":
         pair = combos.pair_from_win(pw)
     else:
         pair = combos.pair_from_top2(m_top2.predict(df[feats]).reshape(-1, 6))
+    if adjust_params:
+        pw, pair = adjust.apply(adjust_params, df, pw, pair)
     tri = combos.trifecta_from_win(pw, g2, g3)
     return {"nirenpuku": pair, "sanrenpuku": combos.trio_from_trifecta(tri), "sanrentan": tri}
 

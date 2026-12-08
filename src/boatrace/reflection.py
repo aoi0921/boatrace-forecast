@@ -76,7 +76,7 @@ def rows_for_range(con, start: str, end: str) -> list[dict]:
     df = df[ok & df["race_id"].isin(res)].sort_values(["race_id", "boat_no"]).reset_index(drop=True)
     if df.empty:
         return []
-    model_p = predict.race_probs(meta, boosters, df[meta.get("features", features.FEATURES)])
+    model_p = predict.race_probs(meta, boosters, df[meta.get("features", features.FEATURES)], df)
     pub_cache: dict[str, dict] = {}
     out = []
     for n, (rid, g) in enumerate(df.groupby("race_id", sort=True)):

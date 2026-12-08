@@ -5,7 +5,7 @@ import sqlite3
 import lightgbm as lgb
 import numpy as np
 
-from boatrace import combos, config, features
+from boatrace import adjust, combos, config, features
 
 MODEL_DIR = config.MODEL_DIR
 
@@ -31,13 +31,17 @@ def load_models() -> tuple[dict, dict[str, lgb.Booster]]:
     return meta, boosters
 
 
-def race_probs(meta: dict, boosters: dict, X) -> dict[str, np.ndarray]:
-    """特徴量（6行＝1レースの並び）→ 券種 → (レース数, 組み合わせ数)。"""
+def race_probs(meta: dict, boosters: dict, X, df=None) -> dict[str, np.ndarray]:
+    """特徴量（6行＝1レースの並び）→ 券種 → (レース数, 組み合わせ数)。
+    meta["adjust"] があれば、確率の後からの補正（予想AI 段階3。src/boatrace/adjust.py）を掛ける。
+    df＝X と同じ並びの表（場・進入コース・順位。場やコースの補正を使うときだけ必要）。"""
     pw = boosters["win"].predict(X).reshape(-1, 6)
     if meta["method"] == "win":
         pair = combos.pair_from_win(pw)
     else:
         pair = combos.pair_from_top2(boosters["top2"].predict(X).reshape(-1, 6))
+    if meta.get("adjust"):
+        pw, pair = adjust.apply(meta["adjust"], df, pw, pair)
     tri = combos.trifecta_from_win(pw, *meta["gamma"])
     return {"nirenpuku": pair, "sanrenpuku": combos.trio_from_trifecta(tri), "sanrentan": tri}
 
@@ -54,7 +58,7 @@ def predict_day(con: sqlite3.Connection, day: str, scratched: dict[str, set[int]
     if df.empty:
         return []
     # モデルが学習したときの特徴量の一覧で予測する（特徴量を増やしても、差し替え前のモデルが動くように）
-    probs = race_probs(meta, boosters, df[meta.get("features", features.FEATURES)])
+    probs = race_probs(meta, boosters, df[meta.get("features", features.FEATURES)], df)
     per_race = df.groupby("race_id", sort=True).agg(
         venue_code=("venue_code", "first"), race_no=("race_no", "first"),
         n_exhibited=("exhibition_time", lambda s: int(s.notna().sum())),

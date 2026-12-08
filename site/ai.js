@@ -325,7 +325,7 @@
     if (!list.length) return ["この日、荒れそうと判定したレースはまだありません（展示の情報が入ったレースから判定します）。"];
     const next = list.filter(upcoming);
     const show = (next.length ? next : list).slice(0, 12);
-    return [`荒れそうと判定したレースは${list.length}レース${next.length ? `、そのうち締切前は${next.length}レース` : ""}です。本命が2着以内に入る確率が5割を切るレースです。`,
+    return [`荒れそうと判定したレースは${list.length}レース${next.length ? `、そのうち締切前は${next.length}レース` : ""}です。本命が2着以内に入る確率が${p0(A().roughLine())}を下回るレースです。`,
       `<span class="ai-races">${show.map((x) => raceBtn(x, `本命${A().anaOf(x.r).fav}号艇・2着内${p0(A().anaOf(x.r).favTop2)}`)).join("")}</span>`];
   }
   function recList() {

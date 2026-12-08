@@ -141,7 +141,9 @@
 
   // ---- 穴予想 ----
   // 本命＝予測でいちばん1着に近い艇。穴の候補＝本命を含まない組み合わせの上位3組。
-  // 荒れそう＝本命が2着以内に入る確率が50%未満（展示の情報が入ってから判定。推奨と同じ）
+  // 荒れそう＝本命が2着以内に入る確率が index.ana.rough_line（55%）未満（展示の情報が入ってから判定。推奨と同じ）
+  // 荒れそうの判定ライン（index.ana.rough_line。読み込み前は既定の55%）
+  const roughLine = () => (state.index && state.index.ana && state.index.ana.rough_line) || 0.55;
   function anaOf(r) {
     if (!r.p || !r.p.sanrentan) return null;
     const gone = r.scratched || [];
@@ -151,7 +153,7 @@
     let favTop2 = 0;
     BETS.nirenpuku.boats.forEach((b, i) => { if (b.includes(fav)) favTop2 += r.p.nirenpuku[i]; });
     const ana = state.index && state.index.ana;
-    const line = ana ? ana.rough_line : 0.5;
+    const line = roughLine();
     const rows = rankedRows(r);
     const picks = rows.map((x, k) => ({ ...x, rank: k + 1 })).filter((x) => !x.boats.includes(fav)).slice(0, (ana && ana.n_ana) || 3);
     return { fav, favWin: win[fav - 1], favTop2, rough: Boolean(r.exhibition) && favTop2 < line, picks };
@@ -192,6 +194,8 @@
     if (!m) return;
     const bet = BETS[state.bet];
     $("m-bet").textContent = bet.short;
+    const lg = $("legend-rough-text"), an = state.index.ana;
+    if (lg && an) lg.textContent = `＝荒れそうなレース（本命が2着以内に入る確率が${pct(roughLine(), 0)}未満）`;
     $("m-range").textContent = `${state.index.valid_range[0]}〜${state.index.valid_range[1]}`;
     $("m-races").textContent = fmt(m.valid.races);
     $("m-top1").textContent = pct(m.valid.top1);
@@ -209,7 +213,7 @@
     $("m-ana-box").hidden = !a;
     if (a) {
       $("m-ana").textContent = pct(a.all.ana_hit);
-      $("m-ana-sub").textContent = `本命が絡まない組なので、当たりにくいのが前提です。荒れそうと判定したレース（全体の${pct(state.index.ana.rough_share, 0)}）では ${pct(a.rough.ana_hit)}`;
+      $("m-ana-sub").textContent = `本命が絡まない組なので、当たりにくいのが前提です。荒れそう（本命が2着以内に入る確率${pct(roughLine(), 0)}未満）と判定したレース（全体の約${pct(state.index.ana.rough_share, 0)}）に絞ると、当たった割合は${pct(a.rough.ana_hit)}`;
     }
     renderLive(m);
   }
@@ -639,7 +643,7 @@
     $("rough-note").hidden = !a.rough;
     const base = `本命（いちばん勝ちそうな艇）は${a.fav}号艇。2着以内に入る確率は${pct(a.favTop2, 0)}`;
     $("ana-lead").innerHTML = a.rough
-      ? `<b>荒れそう</b>（本命が負けそう）：${base}で、半分を下回っています。`
+      ? `<b>荒れそう</b>（本命が負けそう）：${base}で、荒れそうの判定ライン（${pct(roughLine(), 0)}）を下回っています。`
       : `${base}。${r.exhibition ? "荒れそうなレースではありません。" : "荒れそうかどうかは展示の情報が入ってから判定します。"}`;
     const win = new Set(o ? o.win : []);
     $("ana-list").innerHTML = a.picks
@@ -901,7 +905,7 @@
 
   // 予想AI（ai.js）に渡す部品。予想AIはこの状態と表示の部品だけを使い、データは書き換えない
   window.BoatApp = {
-    state, BETS, pct, esc, anaOf, outcomeOf, isRec, isClosed,
+    state, BETS, pct, esc, anaOf, roughLine, outcomeOf, isRec, isClosed,
     goRace(code, no) { selectVenue(code); selectRace(no, false); },
   };
 

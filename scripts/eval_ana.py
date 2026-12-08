@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from boatrace import calib, combos, config, features, predict  # noqa: E402
 from train_model import keep_full_races, payouts, to_matrix  # noqa: E402
 
-ROUGH_LINE = 0.50  # 本命が2着以内に入る確率がこれ未満なら「荒れそう」
+ROUGH_LINE = 0.55  # 本命が2着以内に入る確率がこれ未満なら「荒れそう」（2026-12-09 確率の補正に合わせ50%→55%。検証期間の前半で荒れそうが以前と同じ約6.4%になる値。ユーザー決定）
 N_ANA = 3          # 穴の候補の数
 
 
@@ -26,12 +26,9 @@ def main() -> None:
     con = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True)
     meta, boosters = predict.load_models()
     df = keep_full_races(features.build(con, config.VALID_START, config.FULL_END))
-    X = df[meta.get("features", features.FEATURES)]
-    pw = boosters["win"].predict(X).reshape(-1, 6)
-    pair = (combos.pair_from_win(pw) if meta["method"] == "win"
-            else combos.pair_from_top2(boosters["top2"].predict(X).reshape(-1, 6)))
-    tri = combos.trifecta_from_win(pw, *meta["gamma"])
-    probs = {"nirenpuku": pair, "sanrenpuku": combos.trio_from_trifecta(tri), "sanrentan": tri}
+    # 本番と同じ計算（確率の補正 meta["adjust"] があれば掛ける）
+    probs = predict.race_probs(meta, boosters, df[meta.get("features", features.FEATURES)], df)
+    tri, pair = probs["sanrentan"], probs["nirenpuku"]
     ids = to_matrix(df, "race_id")[:, 0]
 
     # 本命と、本命が2着以内に入る確率（2連複の確率から）
