@@ -50,6 +50,7 @@
         <button type="button" class="stat-btn" data-kind="rec" aria-expanded="false" aria-controls="rv-list"><span class="stat-dt" id="rv-rec-dt">推奨の的中</span><span class="stat-dd" id="rv-rec"></span><small id="rv-rec-sub"></small><span class="stat-more" aria-hidden="true">レースを見る ▾</span></button>
         <button type="button" class="stat-btn" data-kind="top1" aria-expanded="false" aria-controls="rv-list"><span class="stat-dt">1位の的中</span><span class="stat-dd" id="rv-top1"></span><small id="rv-top1-sub"></small><span class="stat-more" aria-hidden="true">レースを見る ▾</span></button>
         <button type="button" class="stat-btn" data-kind="top10" aria-expanded="false" aria-controls="rv-list"><span class="stat-dt">上位10組に正解</span><span class="stat-dd" id="rv-top10"></span><small id="rv-top10-sub"></small><span class="stat-more" aria-hidden="true">レースを見る ▾</span></button>
+        <button type="button" class="stat-btn" data-kind="ana" aria-expanded="false" aria-controls="rv-list"><span class="stat-dt">穴の候補が的中</span><span class="stat-dd" id="rv-ana"></span><small id="rv-ana-sub"></small><small class="stat-note">当たりにくい前提の予想</small><span class="stat-more" aria-hidden="true">レースを見る ▾</span></button>
       </div>
       <div id="rv-list" class="rv-list" hidden></div>
     </section>
@@ -130,6 +131,7 @@
         <div><dt>推奨レースで1位の組が当たった割合</dt><dd id="m-rec"></dd><small id="m-rec-sub"></small></div>
         <div><dt>1位の組が当たった割合（全レース）</dt><dd id="m-top1"></dd><small id="m-base"></small></div>
         <div><dt>上位10組に正解が入る割合</dt><dd id="m-top10"></dd><small id="m-top10-sub"></small></div>
+        <div id="m-ana-box"><dt>穴の候補（本命を含まない上位3組）のどれかが当たった割合</dt><dd id="m-ana"></dd><small id="m-ana-sub"></small></div>
       </dl>
       <div id="live" hidden>
         <h3 class="live-title">公開後の答え合わせ（<span id="l-range"></span>、<span id="l-races"></span>レース）</h3>
@@ -138,6 +140,7 @@
           <div><dt>推奨レースで1位の組が当たった割合</dt><dd id="l-rec"></dd><small id="l-rec-sub"></small></div>
           <div><dt>1位の組が当たった割合（全レース）</dt><dd id="l-top1"></dd><small id="l-base"></small></div>
           <div><dt>上位10組に正解が入る割合</dt><dd id="l-top10"></dd><small id="l-top10-sub"></small></div>
+          <div id="l-ana-box"><dt>穴の候補（本命を含まない上位3組）のどれかが当たった割合</dt><dd id="l-ana"></dd><small id="l-ana-sub"></small></div>
         </dl>
       </div>
       <p class="caution">過去の答え合わせの結果で、これからも同じになるとは限りません。的中率が高くても、払戻を合わせた収支がプラスになるとは限りません。買い目の数を増やすほど当たりやすくなりますが、1点あたりの払戻は小さくなりがちです。</p>

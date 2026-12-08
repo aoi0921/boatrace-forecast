@@ -157,6 +157,8 @@
     return { fav, favWin: win[fav - 1], favTop2, rough: Boolean(r.exhibition) && favTop2 < line, picks };
   }
   const isRough = (r) => { const a = anaOf(r); return Boolean(a && a.rough); };
+  // 穴の候補3組のどれかが正解か（o＝結果。結果が無ければ false）
+  const isAnaHit = (r, o) => { const a = o && anaOf(r); return Boolean(a && a.picks.some((x) => o.win.includes(x.i))); };
 
   const betInfo = () => (state.index ? state.index.bet_types.find((b) => b.key === state.bet) : null);
   const isRec = (r) => Boolean(r.rec && r.rec[state.bet]);
@@ -203,6 +205,12 @@
       legend += `。過去1年では1位の組の的中率が${pct(m.recommended.hit_rate)}`;
     }
     $("legend-text").textContent = legend + "）";
+    const a = state.index.ana && state.index.ana.bet_types[state.bet];
+    $("m-ana-box").hidden = !a;
+    if (a) {
+      $("m-ana").textContent = pct(a.all.ana_hit);
+      $("m-ana-sub").textContent = `本命が絡まない組なので、当たりにくいのが前提です。荒れそうと判定したレース（全体の${pct(state.index.ana.rough_share, 0)}）では ${pct(a.rough.ana_hit)}`;
+    }
     renderLive(m);
   }
 
@@ -227,6 +235,14 @@
       $("l-rec").textContent = "—";
       $("l-rec-sub").textContent = "推奨レースはまだありません";
     }
+    const a = s.ana; // 穴の記録は 2026-12-07 分から
+    $("l-ana-box").hidden = !a || !a.races;
+    if (a && a.races) {
+      $("l-ana").textContent = pct(a.hit_rate);
+      const few = a.races < FEW_RACES ? "・まだ少数のため参考値" : "";
+      $("l-ana-sub").textContent = `${fmt(a.races)}レース${few}` +
+        (a.rough ? `。荒れそうなレースでは ${a.rough.races < FEW_RACES ? `${a.rough.races}レース中${Math.round(a.rough.hit_rate * a.rough.races)}レース（参考）` : `${fmt(a.rough.races)}レース中 ${pct(a.rough.hit_rate)}`}` : "。荒れそうなレースはまだありません");
+    }
   }
 
   // ---- この日の振り返り（答え合わせが済んだ日だけ） ----
@@ -239,7 +255,7 @@
     if (!has) return;
     const bet = BETS[state.bet];
     $("rv-bet").textContent = bet.short;
-    let n = 0, top1 = 0, top10 = 0, recN = 0, recHit = 0;
+    let n = 0, top1 = 0, top10 = 0, recN = 0, recHit = 0, anaHit = 0, roughN = 0, roughHit = 0;
     for (const v of day.venues)
       for (const r of v.races) {
         const o = outcomeOf(r);
@@ -251,6 +267,9 @@
           recN++;
           if (o.rank === 1) recHit++;
         }
+        const a = anaOf(r), hit = isAnaHit(r, o);
+        if (hit) anaHit++;
+        if (a && a.rough) { roughN++; if (hit) roughHit++; }
       }
     const ratio = (a, b) => (b ? `（${pct(a / b, 0)}）` : "");
     // 画面は「14 / 21」、読み上げは「21レース中14レース」
@@ -263,6 +282,9 @@
     $("rv-top1").innerHTML = count(top1, n, "");
     $("rv-top1-sub").textContent = `${n}レース中${top1}レース${ratio(top1, n)}`;
     $("rv-top10").innerHTML = count(top10, n, "");
+    $("rv-ana").innerHTML = count(anaHit, n, "");
+    $("rv-ana-sub").textContent = `${n}レース中${anaHit}レースで、本命を含まない3組のどれかが正解${ratio(anaHit, n)}。` +
+      (roughN ? `荒れそうなレースでは${roughN}レース中${roughHit}レースで的中` : "荒れそうなレースはありませんでした");
     renderReviewList();
     $("rv-top10-sub").textContent = `${n}レース中${top10}レースで、正解が上位10組（${bet.boats.length}通り中）に入った${ratio(top10, n)}`;
   }
@@ -270,7 +292,7 @@
   // 振り返りの数字をタップ → そのレースの一覧（場ごと。押すとそのレースへ）
   function renderReviewList() {
     const box = $("rv-list");
-    const match = (k, r, o) => o && (k === "rec" ? isRec(r) : k === "top1" ? o.rank === 1 : o.rank && o.rank <= 10);
+    const match = (k, r, o) => o && (k === "rec" ? isRec(r) : k === "ana" ? isAnaHit(r, o) : k === "top1" ? o.rank === 1 : o.rank && o.rank <= 10);
     const has = (k) => Boolean(state.day) && state.day.venues.some((v) => v.races.some((r) => match(k, r, outcomeOf(r))));
     if (state.rvKind && !has(state.rvKind)) state.rvKind = null; // 券種を変えて0件になったら閉じる
     const kind = state.rvKind;
@@ -279,11 +301,11 @@
       const off = !has(b.dataset.kind); // 該当0件のときは押せない
       b.setAttribute("aria-expanded", String(open));
       b.setAttribute("aria-disabled", String(off));
-      b.querySelector(".stat-more").textContent = off ? "" : b.dataset.kind === "rec" ? "推奨レースの一覧へ ↑" : open ? "閉じる ▴" : "レースを見る ▾";
+      b.querySelector(".stat-more").textContent = off ? "" : b.dataset.kind === "rec" ? "一覧へ ↑" : open ? "閉じる ▴" : "レースを見る ▾";
     });
     box.hidden = !kind;
     if (!kind || !state.day) return;
-    const label = { rec: "推奨レース（✓＝1位が的中）", top1: "1位が的中したレース", top10: "正解が上位10組に入ったレース" }[kind];
+    const label = { rec: "推奨レース（✓＝1位が的中）", top1: "1位が的中したレース", top10: "正解が上位10組に入ったレース", ana: "穴の候補が的中したレース（荒れ＝荒れそうと判定したレース）" }[kind];
     let total = 0;
     const groups = state.day.venues
       .map((v) => {
@@ -292,9 +314,9 @@
           .filter(({ r, o }) => match(kind, r, o))
           .map(({ r, o }) => {
             total++;
-            const mark = kind === "rec" ? (o.rank === 1 ? "✓ " : "✗ ") : "";
+            const mark = kind === "rec" ? (o.rank === 1 ? "✓ " : "✗ ") : kind === "ana" && isRough(r) ? '<span class="rv-rough" aria-hidden="true">荒れ</span>' : "";
             return `<button type="button" class="rv-race${o.rank === 1 ? " rv-race--hit" : ""}" data-v="${v.code}" data-r="${r.no}"` +
-              ` aria-label="${v.name}${r.no}レース、正解は予測の${o.rank}位">${mark}${r.no}R<small>予測${o.rank}位</small></button>`;
+              ` aria-label="${v.name}${r.no}レース、${kind === "ana" && isRough(r) ? "荒れそうと判定、" : ""}正解は予測の${o.rank}位">${mark}${r.no}R<small>予測${o.rank}位</small></button>`;
           });
         return items.length ? `<div class="rv-venue"><b>${v.name}</b><div class="rv-races">${items.join("")}</div></div>` : "";
       })
@@ -601,7 +623,7 @@
   }
 
   // 結果が入ったレース：正解の組と、それが予測の何位だったか
-  // 穴の候補（選んだ券種で、本命を外した上位3組）
+  // 穴の候補（選んだ券種で、本命を含まない上位3組）
   function renderAna(r, o) {
     const a = anaOf(r);
     $("ana").hidden = !a || a.picks.length === 0;
@@ -609,7 +631,7 @@
     if (!a || a.picks.length === 0) return;
     const bet = BETS[state.bet];
     const sepHtml = `<span class="sep" aria-hidden="true">${bet.sep}</span>`;
-    $("h-ana").textContent = `穴の候補（本命を外した${a.picks.length}組）`;
+    $("h-ana").textContent = `穴の候補（本命を含まない${a.picks.length}組）`;
     $("ana").classList.toggle("ana--rough", a.rough);
     $("rough-note").hidden = !a.rough;
     const base = `本命（いちばん勝ちそうな艇）は${a.fav}号艇。2着以内に入る確率は${pct(a.favTop2, 0)}`;

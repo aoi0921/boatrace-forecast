@@ -12,7 +12,27 @@ import numpy as np
 from . import combos, config
 
 TRACK_PATH = config.STATE_DIR / "track.csv"
-FIELDS = ["date", "race_id", "bet_type", "recommended", "exhibition", "top1_hit", "top3_hit", "top10_hit"]
+FIELDS = ["date", "race_id", "bet_type", "recommended", "exhibition", "top1_hit", "top3_hit", "top10_hit",
+          "rough", "ana_hit"]
+ROUGH_LINE = 0.50  # 荒れそう＝本命が2着以内に入る確率がこれ未満（サイトの穴予想と同じ。scripts/eval_ana.py）
+N_ANA = 3          # 穴の候補の数
+
+
+def ana_of(p: dict, exhibition: bool) -> tuple[int, list[str]]:
+    """サイトと同じ定義の穴予想。p＝券種→確率（欠場の組は0）。戻り値＝(荒れそうか 0/1, 本命の艇番)。
+    本命＝3連単の確率を1着の艇ごとに足して最も大きい艇。"""
+    win = np.zeros(6)
+    for k, lab in enumerate(combos.BET_TYPES["sanrentan"][1]):
+        win[int(lab[0]) - 1] += p["sanrentan"][k]
+    fav = str(int(win.argmax()) + 1)
+    top2 = sum(p["nirenpuku"][k] for k, lab in enumerate(combos.BET_TYPES["nirenpuku"][1]) if fav in lab.split("-"))
+    return int(bool(exhibition) and top2 < ROUGH_LINE), fav
+
+
+def ana_picks(probs: list[float], labels: list[str], fav: str) -> list[str]:
+    """本命を含まない組のうち、確率が高い順の上位 N_ANA 組（確率0＝欠場の組は除く）。"""
+    order = np.argsort(-np.array(probs), kind="stable")
+    return [labels[k] for k in order if fav not in labels[k].split("-") and probs[k] > 0][:N_ANA]
 
 
 def _read() -> list[dict]:
@@ -39,6 +59,7 @@ def record_day(con, day: str) -> int:
     for v in pred["venues"]:
         for r in v["races"]:
             rid = f"{day.replace('-', '')}_{v['code']:02d}_{r['no']:02d}"
+            rough, fav = ana_of(r["p"], r["exhibition"])
             for bt, (_, labels) in combos.BET_TYPES.items():
                 win = winners.get((rid, bt))
                 if not win:  # 中止・不成立・返還は対象外
@@ -47,7 +68,8 @@ def record_day(con, day: str) -> int:
                 hit = lambda k: int(bool(set(ranked[:k]) & win))  # noqa: E731
                 rows.append({"date": day, "race_id": rid, "bet_type": bt, "recommended": int(r["rec"][bt]),
                              "exhibition": int(r["exhibition"]), "top1_hit": hit(1), "top3_hit": hit(3),
-                             "top10_hit": hit(10)})
+                             "top10_hit": hit(10), "rough": rough,
+                             "ana_hit": int(bool(set(ana_picks(r["p"][bt], labels, fav)) & win))})
     keep = [r for r in _read() if r["date"] != day]
     config.STATE_DIR.mkdir(parents=True, exist_ok=True)
     with TRACK_PATH.open("w", encoding="utf-8", newline="") as f:
@@ -68,7 +90,19 @@ def _agg(rows: list[dict]) -> dict | None:
     rate = lambda rs, k: sum(int(r[k]) for r in rs) / len(rs)  # noqa: E731
     return {"from": min(r["date"] for r in rows), "to": max(r["date"] for r in rows), "races": len(rows),
             "top1": rate(rows, "top1_hit"), "top10": rate(rows, "top10_hit"),
-            "recommended": {"races": len(rec), "hit_rate": rate(rec, "top1_hit")} if rec else None}
+            "recommended": {"races": len(rec), "hit_rate": rate(rec, "top1_hit")} if rec else None,
+            "ana": _agg_ana(rows)}
+
+
+def _agg_ana(rows: list[dict]) -> dict | None:
+    """穴の候補（本命を外した3組）のどれかが当たった割合。記録を始める前の行（空欄）は数えない。"""
+    rows = [r for r in rows if r.get("ana_hit") not in (None, "")]
+    if not rows:
+        return None
+    rough = [r for r in rows if r["rough"] == "1"]
+    hit = lambda rs: sum(int(r["ana_hit"]) for r in rs) / len(rs)  # noqa: E731
+    return {"races": len(rows), "hit_rate": hit(rows),
+            "rough": {"races": len(rough), "hit_rate": hit(rough)} if rough else None}
 
 
 def summary() -> dict | None:

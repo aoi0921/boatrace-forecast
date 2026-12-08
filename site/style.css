@@ -305,11 +305,13 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); ou
 @media (max-width: 420px) {
   .racers { grid-template-columns: repeat(2, 1fr); }
   /* 振り返りはスマホでは3つの数字を横1列に（場の選択を押し下げすぎない） */
-  .review .stats { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .review .stats { grid-template-columns: repeat(2, 1fr); gap: 6px; } /* 4つの数字を2×2に */
   .review .stat-btn { padding: 8px; }
   .review .stat-dd { font-size: 1.0625rem; white-space: nowrap; }
   .review .stat-dt { font-size: .6875rem; line-height: 1.35; }
   .review .stat-btn small { display: none; }
+  .review .stat-btn .stat-note { display: block; font-size: .6875rem; line-height: 1.35; color: var(--muted); }
+  .review .stat-more { font-size: .75rem; white-space: nowrap; }
 }
 @media (max-width: 340px) {
   .racers { gap: 6px 8px; }
@@ -340,7 +342,7 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); ou
 .race.race--closed.race--hit, .race.race--hit { background: var(--hit-soft); }
 .legend-chip.legend-chip--hit { background: var(--hit-soft); }
 .finish .fin-kt { flex-basis: 100%; }
-.rv-bet { font-size: .8125rem; font-weight: 600; color: var(--muted); }
+.rv-bet { font-size: .8125rem; font-weight: 600; color: var(--muted); white-space: nowrap; flex: none; }
 .result-meta .refresh-inline[hidden] { display: none; }
 
 /* ---- 振り返りの数字（タップで一覧） ---- */
@@ -449,3 +451,9 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); ou
 #today-wait .tw-line { display: block; }
 #today-wait b { font-weight: 700; }
 @media (max-width: 359px) { .header-row { flex-wrap: wrap; } }
+.stat-note { display: none; }
+.rv-race { position: relative; }
+#m-ana-box, #l-ana-box { border: 1px dashed var(--rough); background: var(--rough-soft); }
+#m-ana-box dd, #l-ana-box dd { font-size: 1.375rem; color: var(--rough); }
+.rv-rough { position: absolute; top: -7px; right: -6px; margin: 0; background: var(--surface); line-height: 14px; padding: 0 3px; border-radius: 4px; border: 1px solid var(--rough); color: var(--rough); font-size: .6875rem; font-weight: 700; }
+.stats div[hidden] { display: none; }
