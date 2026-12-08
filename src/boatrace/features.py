@@ -11,6 +11,8 @@ import sqlite3
 import numpy as np
 import pandas as pd
 
+from . import form
+
 CLASS_RANK = {"A1": 4, "A2": 3, "B1": 2, "B2": 1}
 CATEGORICAL = ["venue_code", "grade", "race_type", "bi_weather", "bi_wind_dir"]
 
@@ -30,7 +32,7 @@ FEATURES = [
     # レース内での相対値（同じレースの6艇の中での位置）
     "ex_time_rank", "ex_time_diff", "nat_rate_rank", "nat_rate_gap", "motor_rank", "st_rank",
     "p_win_rank", "pc_top2_rank",
-]
+] + form.FORM_FEATURES  # 直近の調子（前日までの結果から。2026-12-08 実験で改善を確認し採用）
 
 
 def _load_raw(con: sqlite3.Connection, start: str, end: str, require_result: bool = True) -> pd.DataFrame:
@@ -108,4 +110,6 @@ def build(con: sqlite3.Connection, start: str, end: str, require_result: bool = 
     # 正解ラベル（特徴量には入れない）
     df["y_win"] = (df["res_rank"] == 1).astype(int)
     df["y_top2"] = df["res_rank"].isin([1, 2]).astype(int)
+    if not df.empty:
+        df = form.add_form(con, df)  # 直近の調子（レース日の前日までの結果だけ。当日の他のレースは使わない）
     return df.sort_values(["race_date", "race_id", "boat_no"]).reset_index(drop=True)

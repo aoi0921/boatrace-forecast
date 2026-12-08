@@ -4,3 +4,4 @@ __pycache__/
 *.pyc
 /work/
 /models/candidate/
+/models/experiments/

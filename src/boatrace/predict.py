@@ -40,7 +40,8 @@ def predict_day(con: sqlite3.Connection, day: str, scratched: dict[str, set[int]
     df = df[ok].sort_values(["race_id", "boat_no"]).reset_index(drop=True)
     if df.empty:
         return []
-    probs = race_probs(meta, boosters, df[features.FEATURES])
+    # モデルが学習したときの特徴量の一覧で予測する（特徴量を増やしても、差し替え前のモデルが動くように）
+    probs = race_probs(meta, boosters, df[meta.get("features", features.FEATURES)])
     per_race = df.groupby("race_id", sort=True).agg(
         venue_code=("venue_code", "first"), race_no=("race_no", "first"),
         n_exhibited=("exhibition_time", lambda s: int(s.notna().sum())),

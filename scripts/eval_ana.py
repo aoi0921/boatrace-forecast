@@ -26,7 +26,7 @@ def main() -> None:
     con = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True)
     meta, boosters = predict.load_models()
     df = keep_full_races(features.build(con, config.VALID_START, config.FULL_END))
-    X = df[features.FEATURES]
+    X = df[meta.get("features", features.FEATURES)]
     pw = boosters["win"].predict(X).reshape(-1, 6)
     pair = (combos.pair_from_win(pw) if meta["method"] == "win"
             else combos.pair_from_top2(boosters["top2"].predict(X).reshape(-1, 6)))

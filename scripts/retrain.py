@@ -29,14 +29,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from boatrace import combos, config, features, predict  # noqa: E402
 from eval_ana import N_ANA, ROUGH_LINE  # noqa: E402
-from train_model import (GAMMA_GRID, TARGET_HIT, all_probs, evaluate, fit, keep_full_races,  # noqa: E402
-                         payouts, pick_threshold_by_hit, pick_threshold_by_share, recommend_stats, to_matrix)
+from train_model import (GAMMA_GRID, all_probs, evaluate, fit, keep_full_races,  # noqa: E402
+                         payouts, pick_threshold_by_share, recommend_stats, to_matrix)
 
 TRAIN_DAYS = 365 * 2   # 学習に使う期間（今のモデルと同じ2年）
 INNER_DAYS = 182       # 設定を決めるための内側検証（学習期間の最後の半年）
 VALID_DAYS = 365       # 検証（直近1年）
 CANDIDATE_DIR = config.MODEL_DIR / "candidate"
 PASS_NIRENPUKU = 0.40  # 合格ライン：2連複の推奨レースの的中率（CLAUDE.md の目的）
+RECOMMEND_SHARE = 0.15  # 推奨レースの割合：設定を決める半年で全体の約15%になるしきい値（2026-12-08 ユーザー決定）
 LABELS = {bt: labs for bt, (_, labs) in combos.BET_TYPES.items()}
 
 
@@ -70,10 +71,7 @@ def build_settings(con, df: pd.DataFrame, start: date, end: date) -> dict:
     g2, g3 = min(gamma_ll, key=gamma_ll.get)
     probs = all_probs(inner_va, m_win_i, m_top2_i, method, g2, g3)
     ev = {bt: evaluate(ids, probs[bt], pays[bt], LABELS[bt]) for bt in LABELS}
-    th = {"nirenpuku": pick_threshold_by_hit(ev["nirenpuku"]["_maxp"], ev["nirenpuku"]["_hit1"], TARGET_HIT)}
-    share = float((ev["nirenpuku"]["_maxp"] >= th["nirenpuku"]).mean())
-    for bt in ("sanrenpuku", "sanrentan"):
-        th[bt] = pick_threshold_by_share(ev[bt]["_maxp"], share)
+    th = {bt: pick_threshold_by_share(ev[bt]["_maxp"], RECOMMEND_SHARE) for bt in LABELS}
 
     iters = {"win": m_win_i.best_iteration, "top2": m_top2_i.best_iteration}
     m_win = fit(train, "y_win", rounds=iters["win"])
@@ -84,10 +82,11 @@ def build_settings(con, df: pd.DataFrame, start: date, end: date) -> dict:
             "iterations": iters, "train_range": [start.isoformat(), end.isoformat()]}
 
 
-def score(con, test: pd.DataFrame, boosters: dict, method: str, gamma: list, th: dict, start: date, end: date) -> dict:
-    """検証期間での成績（全レース・推奨レース・穴の候補）。"""
+def score(con, test: pd.DataFrame, boosters: dict, method: str, gamma: list, th: dict, start: date, end: date,
+          feats: list[str] | None = None) -> dict:
+    """検証期間での成績（全レース・推奨レース・穴の候補）。feats＝そのモデルが学習した特徴量の一覧。"""
     ids = to_matrix(test, "race_id")[:, 0]
-    probs = all_probs(test, boosters["win"], boosters["top2"], method, *gamma)
+    probs = all_probs(test, boosters["win"], boosters["top2"], method, *gamma, feats=feats)
     pays = {bt: payouts(con, start.isoformat(), end.isoformat(), name) for bt, (name, _) in combos.BET_TYPES.items()}
     ev = {bt: evaluate(ids, probs[bt], pays[bt], LABELS[bt]) for bt in LABELS}
     rec = {bt: recommend_stats(ev[bt], th[bt]) for bt in LABELS}
@@ -160,7 +159,8 @@ def main() -> int:
     sC = None
     if cur_meta["train_range"][1] < v_start.isoformat():
         sC = score(con, test, cur_b, cur_meta["method"], cur_meta["gamma"],
-                   {bt: m["threshold"] for bt, m in cur_meta["bet_types"].items()}, v_start, T)
+                   {bt: m["threshold"] for bt, m in cur_meta["bet_types"].items()}, v_start, T,
+                   feats=cur_meta.get("features"))
 
     print("B. 本番候補の学習", flush=True)
     B = build_settings(con, df, b_start, T)
