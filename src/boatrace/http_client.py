@@ -1,4 +1,5 @@
 """公式サイトへの丁寧なアクセス（間隔を空ける・キャッシュ済みなら再取得しない）。"""
+import msvcrt
 import time
 from pathlib import Path
 
@@ -15,9 +16,39 @@ _session = requests.Session()
 _session.headers["User-Agent"] = config.USER_AGENT
 
 
+_STAMP = config.DATA_DIR / "http_last_access.txt"  # 全プロセス共通の「最後にアクセスした時刻」
+
+
 def _wait_interval() -> None:
-    """前回アクセスから REQUEST_INTERVAL_SEC 経つまで待つ。"""
+    """前回アクセスから REQUEST_INTERVAL_SEC 経つまで待つ。
+
+    自動更新と学び直しの穴埋めが同時に動いても、合わせて間隔が空くように、
+    最後のアクセス時刻をファイルに置き、ロックして読み書きする（他のプロセスはその間待つ）。
+    """
     global _last_request_at
+    try:
+        _STAMP.parent.mkdir(parents=True, exist_ok=True)
+        with _STAMP.open("a+") as fh:
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)  # 取れるまで待つ（約10秒で失敗→下の except）
+            try:
+                fh.seek(0)
+                text = fh.read().strip()
+                last = float(text) if text else 0.0
+                wait = config.REQUEST_INTERVAL_SEC - (time.time() - last)
+                if wait > 0:
+                    time.sleep(min(wait, config.REQUEST_INTERVAL_SEC))
+                fh.seek(0)
+                fh.truncate()
+                fh.write(f"{time.time():.3f}")
+                fh.flush()
+            finally:
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+        _last_request_at = time.monotonic()
+        return
+    except OSError:
+        pass  # ロックが取れないときは、このプロセスの中だけで間隔を空ける
     wait = config.REQUEST_INTERVAL_SEC - (time.monotonic() - _last_request_at)
     if wait > 0:
         time.sleep(wait)
