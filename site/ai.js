@@ -67,8 +67,77 @@
   // 材料は最大 n 個まで並べ、残りは「など」でまとめる（スマホで長くしない）
   const joinTop = (xs, n = 2) => joinJa(xs.slice(0, n)) + (xs.length > n ? "など" : "");
 
+  // ---- 反省ノート（data/reflection.json。日をまたいだ「予測と実際のずれ」の集計） ----
+  let reflectData = null;
+  const mainNotes = () => (reflectData && reflectData.windows[0] ? reflectData.windows[0].notes : []);
+  // このレースに当てはまる反省（いちばん関係の深い1つだけ。所感を長くしないため）
+  const PENDING = "（予測の数字にはまだ反映していません）";
+  const SHORT = { ex: "展示タイム", st: "展示のスタート", form: "直近の調子", motor: "モーター" };
+  function lessonsFor(r, code, pb) {
+    const notes = mainNotes();
+    const find = (key) => notes.find((x) => x.key === key);
+    const nums = (x) => `${x.what === "win" ? "1着" : "2着以内"}：予測${p0(x.pred)}→実際${p0(x.actual)}`;
+    const over = (x) => x.dir === "over";
+    // 1) 本命が1コースで、この場の1コースにずれがある
+    if (fact(r, pb.fav, "course") === 1 && code) {
+      const x = find(`venue_in:${code}`);
+      if (x) return [`反省ノートより：この場の1コースは${over(x) ? "予測ほど勝てていません" : "予測以上に勝っています"}（${nums(x)}）。` +
+        `このレースの本命の数字も、やや${over(x) ? "高め" : "低め"}に出ているかもしれません${PENDING}。`];
+    }
+    // 2) 外のコース（4〜6）で、展示・スタート・調子・モーターが2番目までの艇がいる
+    for (const k of ["ex", "st", "form", "motor"]) {
+      const x = find(`${k}_out`);
+      if (!x || (["ex", "st"].includes(k) && !r.exhibition)) continue;
+      const b = [1, 2, 3, 4, 5, 6].find((n) => n !== pb.fav && fact(r, n, "course") >= 4 && fact(r, n, k) && fact(r, n, k) <= 2);
+      if (b) return [`反省ノートより：4〜6コースで${SHORT[k]}の良い艇は、${over(x) ? "予測ほど上位に来ていません" : "予測以上に上位に来ています"}（${nums(x)}）。` +
+        `${b}号艇の数字は、やや${over(x) ? "高め" : "低め"}に出ているかもしれません${PENDING}。`];
+    }
+    // 3) 本命の残り方
+    const f = find("fav:top2") || find("fav:win");
+    if (f) return [`反省ノートより：本命は${over(f) ? "予測ほど" : "予測以上に"}${f.what === "win" ? "勝てて" : "2着以内に残って"}${over(f) ? "いません" : "います"}（${nums(f)}）${PENDING}。`];
+    // 4) 展示・スタート・調子・モーターが1番の艇
+    for (const k of ["ex", "st", "form", "motor"]) {
+      const x = find(`${k}:1`);
+      if (!x || (["ex", "st"].includes(k) && !r.exhibition)) continue;
+      const b = [1, 2, 3, 4, 5, 6].find((n) => fact(r, n, k) === 1 && n !== pb.fav);
+      if (b) return [`反省ノートより：${SHORT[k]}が1位の艇は${over(x) ? "予測ほど勝てていません" : "予測以上に勝っています"}（${nums(x)}）。${b}号艇の数字は、やや${over(x) ? "高め" : "低め"}に出ているかもしれません${PENDING}。`];
+    }
+    return [];
+  }
+  function renderReflect() {
+    const box = $("reflect");
+    const w = reflectData && reflectData.windows[0];
+    if (!box || !w || !w.races) return;
+    box.hidden = false;
+    $("reflect-sub").textContent = `${w.from}〜${w.to}（${w.races.toLocaleString("ja-JP")}レース）の予測と実際を、${w.checked}の条件で比べました。` +
+      (w.notes.length ? `偶然では説明しにくいずれが${w.notes.length}件あり、確かな順に並べています。` : "偶然では説明しにくい大きなずれは見つかりませんでした。");
+    const esc = A().esc;
+    const item = (x) => `<li><span class="reflect-head">${esc(x.label)}<span class="reflect-dir reflect-dir--${x.dir}">${x.dir === "over" ? "予測が高すぎ" : "予測が低すぎ"}</span></span>` +
+      `<span class="reflect-num">${x.what === "win" ? "1着" : "2着以内"}：予測 ${p0(x.pred)} → 実際 ${p0(x.actual)}（${x.n.toLocaleString("ja-JP")}${x.unit || "艇"}）</span>` +
+      `<span class="reflect-plan"><b>対策の案：</b>${esc(x.plan)}</span></li>`;
+    $("reflect-list").innerHTML = w.notes.slice(0, 3).map(item).join("");
+    const rest = w.notes.slice(3);
+    $("reflect-list-rest").innerHTML = rest.map(item).join("");
+    const r30 = reflectData.windows[1];
+    const extra = r30 ? r30.notes.filter((x) => !w.notes.some((y) => y.key === x.key && y.what === x.what)) : [];
+    $("reflect-recent").hidden = extra.length === 0;
+    $("reflect-recent-list").innerHTML = extra.map(item).join("");
+    if (r30) $("reflect-recent-sub").textContent = `${r30.from}〜${r30.to}（${r30.races.toLocaleString("ja-JP")}レース）。90日の集計には出ていない、最近だけのずれです。数が少ないため、上の一覧より確かさは低めです。`;
+    $("reflect-more").hidden = rest.length === 0 && extra.length === 0;
+    $("reflect-more-sum").textContent = rest.length && extra.length ? `残り${rest.length}件と、直近30日で目立つずれを見る`
+      : rest.length ? `残り${rest.length}件を見る` : "直近30日で目立つずれを見る";
+  }
+  async function loadReflect() {
+    try {
+      const res = await fetch("data/reflection.json", { cache: "no-cache" });
+      if (!res.ok) return;
+      reflectData = await res.json();
+      renderReflect();
+    } catch (e) { /* 反省ノートが無くても、ほかの機能は動かす */ }
+  }
+
   // ---- 推奨レース・このレースの見立て（締切前でも使える情報だけ） ----
-  function preTake(r) {
+  function preTake(r, code) {
     const { BETS, state, pct, isRec } = A();
     const bt = state.bet;
     const pb = boatProbs(r);
@@ -88,6 +157,7 @@
       .map((b) => ({ b, s: strengths(r, b).filter((x) => !x.startsWith("1コース")) }))
       .filter((x) => x.s.length).slice(0, 1);
     for (const w of watch) lines.push(`気をつけたいのは${w.b}号艇（${joinTop(w.s)}）。展開しだいで上位に来る可能性があります。`);
+    lines.push(...lessonsFor(r, code || state.venue, pb));
     const a = A().anaOf(r);
     if (a && a.rough) lines.push(`本命が2着以内に入る確率は${p0(a.favTop2)}と低く、<b>荒れそう</b>と判定しています。下に穴の候補も表示しています。`);
     if (isRec(r)) lines.push(`推奨レースに選んだ理由：予測1位の組の確率が${pct(top.p)}と、推奨の基準を上回っているためです。`);
@@ -324,6 +394,7 @@
     ["rec", "今日の推奨レース"],
     ["review", "今日の振り返り"],
     ["stats", "当たり具合（精度）"],
+    ["reflect", "反省ノート"],
   ];
   function currentRace() {
     const { state } = A();
@@ -356,6 +427,14 @@
       case "rec": return recList();
       case "review": return dayReview();
       case "stats": return statsAnswer();
+      case "reflect": {
+        const w = reflectData && reflectData.windows[0];
+        if (!w || !w.races) return ["反省ノートはまだできていません。結果がたまると作られます。"];
+        if (!w.notes.length) return [`直近${w.days}日（${w.races.toLocaleString("ja-JP")}レース）では、偶然では説明しにくい大きなずれは見つかりませんでした。`];
+        return [`直近${w.days}日（${w.races.toLocaleString("ja-JP")}レース）で見つかった、予測と実際のずれ（偶然とは考えにくい順）：`,
+          ...w.notes.slice(0, 4).map((x) => `<b>${A().esc(x.label)}</b>：${x.what === "win" ? "1着" : "2着以内"} 予測${p0(x.pred)}→実際${p0(x.actual)}<br><small>対策の案：${A().esc(x.plan)}</small>`),
+          "対策の案は、過去のデータで効果を確かめてから予測に採り入れます。確かめるまでは予測の数字は変わりません。"];
+      }
       case "pick": {
         const pick = parsePick(text);
         if (pick.error) return [pick.error];
@@ -369,6 +448,7 @@
   // 入力の言葉から、何を聞かれたかを決める
   function intent(text) {
     if (parsePick(text)) return "pick";
+    if (/反省ノート|傾向|ずれ|クセ|癖/.test(text)) return "reflect";
     if (/荒れ/.test(text)) return "rough";
     if (/推奨|おすすめ/.test(text)) return "rec";
     if (/穴/.test(text)) return "ana";
@@ -448,6 +528,7 @@
     }
   }
 
+  loadReflect();
   window.BoatAI = { renderTake, updateContext, parsePick, pickTake, preTake, postTake };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", setup);
   else setup();

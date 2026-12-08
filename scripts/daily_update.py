@@ -19,7 +19,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from boatrace import config, db, live, manual_input, pipeline, predict, sitegen, tracking  # noqa: E402
+from boatrace import config, db, live, manual_input, pipeline, predict, reflection, sitegen, tracking  # noqa: E402
 from boatrace.http_client import AccessRestricted  # noqa: E402
 
 RESULT_LOOKBACK_DAYS = 14  # PCを起動しない日が続いても、起動時に14日前までの答え合わせをまとめて取り込む
@@ -37,6 +37,16 @@ def prune_work_dir(today) -> None:
     for f in list((config.RAW_DIR / "B").glob("b*.lzh")) + list((config.RAW_DIR / "K").glob("k*.lzh")):
         if "20" + f.stem[1:] < cutoff:
             f.unlink()
+
+
+def update_reflection(con, day: str) -> None:
+    """予想AIの反省ノート：答え合わせした日の記録を足し、集計を書き出す。失敗しても予測の更新は止めない。"""
+    try:
+        n = reflection.record_range(con, day, day)
+        reflection.write_summary()
+        print(f"反省ノート {day}: {n}レースを記録")
+    except Exception as e:  # noqa: BLE001
+        print(f"::warning::反省ノートの更新に失敗: {e}")
 
 
 def main() -> int:
@@ -60,6 +70,7 @@ def main() -> int:
             if pipeline.load_result(con, d):
                 print(f"答え合わせ {d}: {tracking.record_day(con, d.isoformat())}レース"
                       f"（結果を書き足し {sitegen.attach_results(con, d.isoformat())}レース）")
+                update_reflection(con, d.isoformat())
 
         # 2) 当日の番組表と期別成績
         live.ensure_racer_periods(con, today)

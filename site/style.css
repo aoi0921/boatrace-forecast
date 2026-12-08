@@ -507,3 +507,19 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); ou
 
 /* 予想AIのボタンでページ末尾が隠れないように */
 body { padding-bottom: 72px; }
+
+/* 予想AIの反省ノート */
+.reflect { margin-top: 20px; }
+.reflect-scope { display: block; font-size: .75rem; font-weight: 400; color: var(--muted); }
+.reflect-list { margin: 8px 0 0; padding-left: 1.4em; }
+.reflect-list li { margin: 8px 0; line-height: 1.6; }
+.reflect-list li + li { border-top: 1px solid var(--line); padding-top: 8px; }
+.reflect-head { display: block; font-weight: 700; }
+.reflect-num { display: block; font-variant-numeric: tabular-nums; }
+.reflect-dir { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid currentColor; border-radius: 4px; font-size: .75rem; font-weight: 700; vertical-align: 1px; }
+.reflect-dir--over { color: var(--muted); }
+.reflect-dir--under { color: var(--accent); }
+.reflect-plan { display: block; font-size: .875rem; color: var(--muted); }
+.reflect-h4 { margin: 14px 0 0; font-size: .9375rem; }
+.reflect-more summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 700; cursor: pointer; }
+main { padding-bottom: 72px; }
