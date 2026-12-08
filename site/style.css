@@ -443,3 +443,9 @@ button:focus-visible, select:focus-visible { outline: 3px solid var(--focus); ou
   .rl-pick .boat { width: 22px; height: 22px; }
 }
 .rl-note { margin: 8px 0 0; font-size: .75rem; color: var(--muted); }
+
+/* 当日の予測がまだないときの案内 */
+#today-wait { border-left: 4px solid var(--accent); }
+#today-wait .tw-line { display: block; }
+#today-wait b { font-weight: 700; }
+@media (max-width: 359px) { .header-row { flex-wrap: wrap; } }

@@ -708,11 +708,23 @@
       state.race = null;
     }
     $("generated").textContent = `予測の作成: ${formatStamp(state.day.generated_at)}`;
+    renderTodayWait();
     writeHash();
     renderReview();
     renderVenues();
     renderRaces();
     renderResult();
+  }
+
+  // 当日の予測がまだ出ていないとき（朝7時ごろより前など）の案内
+  function renderTodayWait() {
+    const today = todayJST();
+    const box = $("today-wait");
+    box.hidden = !state.index || state.index.dates.includes(today);
+    if (!box.hidden) {
+      box.innerHTML = `<b class="tw-line">${formatDate(today)}の予測は、朝7時ごろから表示されます。</b>` +
+        `<span class="tw-line">いまは${formatDate(state.date)}の予測を表示しています。</span>`;
+    }
   }
 
   // 日付の一覧（新しい日付を上に）
@@ -731,6 +743,7 @@
     const note = $("refresh-note");
     btns.forEach((b) => { b.setAttribute("aria-busy", "true"); b.dataset.label = b.textContent; b.textContent = "↻ 更新中…"; });
     const before = state.day && state.day.generated_at;
+    const dateBefore = state.date;
     try {
       const latestBefore = state.index && state.index.dates[state.index.dates.length - 1];
       state.index = await getJSON("data/index.json");
@@ -743,7 +756,9 @@
       const g = state.day.generated_at;
       const ageMin = (Date.now() - new Date(g + ":00+09:00").getTime()) / 60000;
       // 40分＝15分おきの更新を2回分逃した目安
-      note.textContent = g !== before
+      note.textContent = date !== dateBefore
+        ? `${formatDate(date)}の予測に切り替えました（${formatStamp(g)} 作成）`
+        : g !== before
         ? `新しい予測に入れ替えました（${formatStamp(g)} 作成）`
         : ageMin > 40 && date === todayJST()
           ? `新しい予測はまだありません（${formatStamp(g)} 作成）。更新用のPCが止まっているかもしれません`
@@ -771,10 +786,14 @@
         showError("まだ予測がありません。開催日の朝7時ごろから順に表示されます。");
         return;
       }
-      const date = dates.includes(h.d) ? h.d : dates[0];
+      // 開いたときは当日を出す（URLに前の日付が残っていても）。当日の予測がまだなければ直近の日
+      const today = todayJST();
+      const date = dates.includes(today) ? today : dates[0];
       sel.value = date;
-      state.venue = h.v;
-      state.race = h.r;
+      if (h.d === date) { // 同じ日のリンクなら、選んでいた場・レースも開く
+        state.venue = h.v;
+        state.race = h.r;
+      }
       sel.addEventListener("change", () =>
         loadDay(sel.value).catch((e) => {
           console.error(e);
@@ -827,7 +846,13 @@
       };
       const schedule = () => setTimeout(() => { tick(); schedule(); }, 60000 - (Date.now() % 60000) + 200);
       schedule();
-      document.addEventListener("visibilitychange", () => { if (!document.hidden) tick(); });
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) return;
+        // 前の日から開いたままのページに戻ったとき：直近の日を見ていれば、当日の予測を読み込み直す
+        const latest = state.index && state.index.dates[state.index.dates.length - 1];
+        if (state.date && state.date < todayJST() && state.date === latest) refresh();
+        else tick();
+      });
       $("back").addEventListener("click", (e) => {
         e.preventDefault();
         scrollToEl($("h-race"), "start");
