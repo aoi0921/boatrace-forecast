@@ -31,8 +31,25 @@ def log(msg: str) -> None:
 
 
 def run(cmd: list[str], timeout: int = 300) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=timeout, creationflags=NO_WINDOW, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    """コマンドを実行する。時間切れのときは子孫のプロセスまでまとめて止める。
+
+    Windows の仮想環境の python.exe は「起動役」が本体の python を別プロセスで起こすため、
+    subprocess.run の打ち切りでは起動役しか止まらず、本体が残って出力待ちのまま固まることがある
+    （2026-12-08 に4時間以上止まった）。taskkill /T で本体ごと止める。
+    """
+    proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            encoding="utf-8", errors="replace", creationflags=NO_WINDOW,
+                            env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, creationflags=NO_WINDOW)
+        try:
+            proc.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            pass
+        raise
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
 def main() -> int:
