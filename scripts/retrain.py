@@ -1,0 +1,216 @@
+"""月1回の学び直し：新しいデータを足してモデルを作り直し、models/candidate/ に「候補」として置く。
+
+本番のモデル（models/ 直下）は書き換えない。差し替えはユーザーの了承後に scripts/promote_model.py で行う
+（2026-12-08 ユーザー決定：月1回・直近1年も含めて学び直す・報告→了承後に差し替え）。
+
+やること（T＝競走成績がそろっている最新の日）
+  A. 検証：直近1年（T-1年+1日〜T）を除いた過去2年で学習し、直近1年で1回だけ評価する。
+           木の本数・2連複の変換方式・3連単のγ・推奨しきい値は、学習期間の最後の半年で決める（今と同じ方式）。
+           → この数字が「この作り方で作ったモデルの実力」の目安。サイトの検証の成績にもこれを載せる。
+  B. 本番候補：同じ作り方で、T までの直近2年で学習し直す（最新の傾向を入れる）。
+           B そのものの成績は、差し替え後の答え合わせ（state/track.csv）で確かめる。
+  比較：今の本番モデルの学習期間が直近1年と重ならないときは、同じ直近1年で今のモデルも評価して並べる。
+
+ランダム分割はしない。特徴量はすべてレース前に分かる情報（features.py）のみ。
+
+実行: uv run python scripts/retrain.py
+"""
+import json
+import shutil
+import sqlite3
+import sys
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from boatrace import combos, config, features, predict  # noqa: E402
+from eval_ana import N_ANA, ROUGH_LINE  # noqa: E402
+from train_model import (GAMMA_GRID, TARGET_HIT, all_probs, evaluate, fit, keep_full_races,  # noqa: E402
+                         payouts, pick_threshold_by_hit, pick_threshold_by_share, recommend_stats, to_matrix)
+
+TRAIN_DAYS = 365 * 2   # 学習に使う期間（今のモデルと同じ2年）
+INNER_DAYS = 182       # 設定を決めるための内側検証（学習期間の最後の半年）
+VALID_DAYS = 365       # 検証（直近1年）
+CANDIDATE_DIR = config.MODEL_DIR / "candidate"
+PASS_NIRENPUKU = 0.40  # 合格ライン：2連複の推奨レースの的中率（CLAUDE.md の目的）
+LABELS = {bt: labs for bt, (_, labs) in combos.BET_TYPES.items()}
+
+
+def last_complete_day(con) -> date:
+    """2連複の払戻（＝競走成績）が入っている最新の日。今日の分は除く。"""
+    row = con.execute(
+        "SELECT MAX(r.race_date) FROM races r JOIN payouts p USING(race_id) "
+        "WHERE p.bet_type='2連複' AND r.race_date < ?", (date.today().isoformat(),)).fetchone()
+    return date.fromisoformat(row[0])
+
+
+def build_settings(con, df: pd.DataFrame, start: date, end: date) -> dict:
+    """start〜end で学習する。設定（本数・方式・γ・しきい値）は最後の半年で決め、全期間で学習し直す。"""
+    d = df["race_date"]
+    inner_start = end - timedelta(days=INNER_DAYS - 1)
+    train = df[(d >= start.isoformat()) & (d <= end.isoformat())]
+    inner_tr = train[train["race_date"] < inner_start.isoformat()]
+    inner_va = train[train["race_date"] >= inner_start.isoformat()]
+    m_win_i = fit(inner_tr, "y_win", inner_va)
+    m_top2_i = fit(inner_tr, "y_top2", inner_va)
+    ids = to_matrix(inner_va, "race_id")[:, 0]
+    pays = {bt: payouts(con, inner_start.isoformat(), end.isoformat(), name) for bt, (name, _) in combos.BET_TYPES.items()}
+
+    pair_ll = {m: evaluate(ids, all_probs(inner_va, m_win_i, m_top2_i, m, 1, 1)["nirenpuku"],
+                           pays["nirenpuku"], LABELS["nirenpuku"])["logloss"] for m in ("win", "top2")}
+    method = min(pair_ll, key=pair_ll.get)
+    pw = m_win_i.predict(inner_va[features.FEATURES]).reshape(-1, 6)
+    gamma_ll = {(g2, g3): evaluate(ids, combos.trifecta_from_win(pw, g2, g3), pays["sanrentan"],
+                                   LABELS["sanrentan"])["logloss"]
+                for g2 in GAMMA_GRID for g3 in GAMMA_GRID}
+    g2, g3 = min(gamma_ll, key=gamma_ll.get)
+    probs = all_probs(inner_va, m_win_i, m_top2_i, method, g2, g3)
+    ev = {bt: evaluate(ids, probs[bt], pays[bt], LABELS[bt]) for bt in LABELS}
+    th = {"nirenpuku": pick_threshold_by_hit(ev["nirenpuku"]["_maxp"], ev["nirenpuku"]["_hit1"], TARGET_HIT)}
+    share = float((ev["nirenpuku"]["_maxp"] >= th["nirenpuku"]).mean())
+    for bt in ("sanrenpuku", "sanrentan"):
+        th[bt] = pick_threshold_by_share(ev[bt]["_maxp"], share)
+
+    iters = {"win": m_win_i.best_iteration, "top2": m_top2_i.best_iteration}
+    m_win = fit(train, "y_win", rounds=iters["win"])
+    m_top2 = fit(train, "y_top2", rounds=iters["top2"])
+    print(f"  学習 {start}〜{end}（{len(train) // 6:,}レース） 本数={iters} 方式={method} γ=({g2},{g3}) しきい値={th}",
+          flush=True)
+    return {"win": m_win, "top2": m_top2, "method": method, "gamma": [g2, g3], "threshold": th,
+            "iterations": iters, "train_range": [start.isoformat(), end.isoformat()]}
+
+
+def score(con, test: pd.DataFrame, boosters: dict, method: str, gamma: list, th: dict, start: date, end: date) -> dict:
+    """検証期間での成績（全レース・推奨レース・穴の候補）。"""
+    ids = to_matrix(test, "race_id")[:, 0]
+    probs = all_probs(test, boosters["win"], boosters["top2"], method, *gamma)
+    pays = {bt: payouts(con, start.isoformat(), end.isoformat(), name) for bt, (name, _) in combos.BET_TYPES.items()}
+    ev = {bt: evaluate(ids, probs[bt], pays[bt], LABELS[bt]) for bt in LABELS}
+    rec = {bt: recommend_stats(ev[bt], th[bt]) for bt in LABELS}
+    return {"ev": ev, "rec": rec, "ana": ana_stats(ids, probs, pays, start, end)}
+
+
+def ana_stats(ids, probs: dict, pays: dict, start: date, end: date) -> dict:
+    """穴の候補（本命を外した上位3組）の当たり。eval_ana.py と同じ定義。"""
+    tri, pair = probs["sanrentan"], probs["nirenpuku"]
+    win_p = np.zeros((len(ids), 6))
+    for k, lab in enumerate(LABELS["sanrentan"]):
+        win_p[:, int(lab[0]) - 1] += tri[:, k]
+    fav = win_p.argmax(1) + 1
+    top2_p = np.zeros((len(ids), 6))
+    for k, lab in enumerate(LABELS["nirenpuku"]):
+        for b in lab.split("-"):
+            top2_p[:, int(b) - 1] += pair[:, k]
+    rough = top2_p[np.arange(len(ids)), fav - 1] < ROUGH_LINE
+    out = {"rough_line": ROUGH_LINE, "n_ana": N_ANA, "valid_range": [start.isoformat(), end.isoformat()],
+           "rough_share": float(rough.mean()), "bet_types": {}}
+    for bt, labels in LABELS.items():
+        has_fav = np.array([[str(f) in lab.split("-") for lab in labels] for f in fav])
+        order_ana = np.argsort(-np.where(has_fav, -1, probs[bt]), axis=1)[:, :N_ANA]
+        for scope, mask in (("all", np.ones(len(ids), bool)), ("rough", rough)):
+            n = hit = ret = nofav = 0
+            for i in np.where(mask)[0]:
+                pay = pays[bt].get(ids[i])
+                if not pay:
+                    continue
+                n += 1
+                picks = {labels[k] for k in order_ana[i]}
+                nofav += not any(str(fav[i]) in w.split("-") for w in pay)
+                hit += bool(set(pay) & picks)
+                ret += sum(pay.get(x, 0) for x in picks)
+            out["bet_types"].setdefault(bt, {})[scope] = {
+                "races": n, "nofav": nofav / n if n else None, "ana_hit": hit / n if n else None,
+                "ana_roi": ret / (n * N_ANA * 100) if n else None}
+    return out
+
+
+def table(title: str, s: dict) -> list[str]:
+    lines = [f"### {title}", "| 券種 | レース | 1位の的中 | 上位10組 | 対数損失 | 推奨の割合 | 推奨の的中 |", "|---|---|---|---|---|---|---|"]
+    for bt, e in s["ev"].items():
+        r = s["rec"][bt]
+        hit = f"{r['hit_rate']:.1%}" if r["hit_rate"] is not None else "-"
+        lines.append(f"| {combos.BET_TYPES[bt][0]} | {e['n']:,} | {e['top1']:.1%} | {e['top10']:.1%} | "
+                     f"{e['logloss']:.4f} | {r['share']:.1%} | {hit} |")
+    return lines
+
+
+def main() -> int:
+    con = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True)
+    T = last_complete_day(con)
+    v_start = T - timedelta(days=VALID_DAYS - 1)
+    a_end = v_start - timedelta(days=1)
+    a_start = a_end - timedelta(days=TRAIN_DAYS - 1)
+    b_start = T - timedelta(days=TRAIN_DAYS - 1)
+    print(f"最新の日 T={T} / 検証 {v_start}〜{T}", flush=True)
+
+    print("特徴量を作成中…", flush=True)
+    df = keep_full_races(features.build(con, a_start.isoformat(), T.isoformat()))
+    test = df[df["race_date"] >= v_start.isoformat()]
+
+    print("A. 検証用の学習", flush=True)
+    A = build_settings(con, df, a_start, a_end)
+    sA = score(con, test, A, A["method"], A["gamma"], A["threshold"], v_start, T)
+
+    # 今の本番モデル（学習期間が検証期間と重ならないときだけ、同じ期間で比べる）
+    cur_meta, cur_b = predict.load_models()
+    sC = None
+    if cur_meta["train_range"][1] < v_start.isoformat():
+        sC = score(con, test, cur_b, cur_meta["method"], cur_meta["gamma"],
+                   {bt: m["threshold"] for bt, m in cur_meta["bet_types"].items()}, v_start, T)
+
+    print("B. 本番候補の学習", flush=True)
+    B = build_settings(con, df, b_start, T)
+
+    # 判定：合格ライン（2連複の推奨的中率40%以上）と、今のモデルより悪くないか（1位の的中・対数損失）
+    rec2 = sA["rec"]["nirenpuku"]["hit_rate"] or 0
+    checks = {"推奨2連複の的中率が40%以上": rec2 >= PASS_NIRENPUKU}
+    if sC:
+        for bt in LABELS:
+            checks[f"{combos.BET_TYPES[bt][0]}の対数損失が今のモデル以下"] = sA["ev"][bt]["logloss"] <= sC["ev"][bt]["logloss"] + 1e-4
+    ok = all(checks.values())
+
+    # 候補を保存（本番は書き換えない）
+    if CANDIDATE_DIR.exists():
+        shutil.rmtree(CANDIDATE_DIR)
+    CANDIDATE_DIR.mkdir(parents=True)
+    (CANDIDATE_DIR / "win.txt").write_text(B["win"].model_to_string(), encoding="utf-8")
+    (CANDIDATE_DIR / "top2.txt").write_text(B["top2"].model_to_string(), encoding="utf-8")
+    strip = lambda e: {k: v for k, v in e.items() if not k.startswith("_")}  # noqa: E731
+    meta = {
+        "method": B["method"], "gamma": B["gamma"], "features": features.FEATURES,
+        "train_range": B["train_range"], "valid_range": [v_start.isoformat(), T.isoformat()],
+        "valid_model_train_range": A["train_range"], "iterations": B["iterations"],
+        "created_at": datetime.now().isoformat(timespec="minutes"),
+        # 検証の数字は A（直近1年を除いて学習したモデル）のもの。しきい値は B 自身の最後の半年で決めたもの
+        "bet_types": {bt: {"threshold": B["threshold"][bt], "valid": strip(sA["ev"][bt]),
+                           "recommended_valid": sA["rec"][bt]} for bt in LABELS},
+    }
+    (CANDIDATE_DIR / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    (CANDIDATE_DIR / "ana_valid.json").write_text(json.dumps(sA["ana"], ensure_ascii=False, indent=1), encoding="utf-8")
+
+    lines = [f"# 学び直しの結果（{datetime.now():%Y-%m-%d %H:%M}）", "",
+             f"- 最新の日 T = {T}。検証は {v_start}〜{T}（直近1年、ランダム分割なし）",
+             f"- 検証用モデル A の学習 {A['train_range'][0]}〜{A['train_range'][1]}",
+             f"- 本番候補 B の学習 {B['train_range'][0]}〜{B['train_range'][1]}（models/candidate/ に保存。本番はまだ差し替えていない）",
+             f"- 今の本番モデルの学習 {cur_meta['train_range'][0]}〜{cur_meta['train_range'][1]}", ""]
+    lines += table("A（新しい作り方）の直近1年の成績", sA) + [""]
+    if sC:
+        lines += table("今の本番モデルの同じ期間の成績", sC) + [""]
+    else:
+        lines += ["今の本番モデルは検証期間の一部を学習済みのため、同じ期間では比べていない。", ""]
+    lines += ["### 判定"] + [f"- {'✓' if v else '✗'} {k}" for k, v in checks.items()]
+    lines += ["", f"**{'差し替え候補として合格' if ok else '差し替えは見送りを推奨'}**（差し替えはユーザーの了承後に scripts/promote_model.py）"]
+    report = "\n".join(lines) + "\n"
+    (CANDIDATE_DIR / "report.md").write_bytes(report.encode("utf-8"))
+    (config.DATA_DIR / "logs").mkdir(parents=True, exist_ok=True)
+    (config.DATA_DIR / "logs" / f"retrain_{datetime.now():%Y%m%d}.md").write_bytes(report.encode("utf-8"))
+    print(report, flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
