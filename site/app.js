@@ -279,7 +279,7 @@
       const off = !has(b.dataset.kind); // 該当0件のときは押せない
       b.setAttribute("aria-expanded", String(open));
       b.setAttribute("aria-disabled", String(off));
-      b.querySelector(".stat-more").textContent = off ? "" : open ? "閉じる ▴" : "レースを見る ▾";
+      b.querySelector(".stat-more").textContent = off ? "" : b.dataset.kind === "rec" ? "推奨レースの一覧へ ↑" : open ? "閉じる ▴" : "レースを見る ▾";
     });
     box.hidden = !kind;
     if (!kind || !state.day) return;
@@ -304,6 +304,7 @@
     box.querySelectorAll(".rv-race").forEach((b) =>
       b.addEventListener("click", () => {
         selectVenue(Number(b.dataset.v));
+        state.backTo = "rv";
         selectRace(Number(b.dataset.r), true);
         $("result-title").focus({ preventScroll: true }); // 移った先から読み始められるように
       })
@@ -318,7 +319,77 @@
 
   // ---- レース場・レース ----
   // 全国24場を毎日同じ順で並べる。開催のない場は押せない状態で「本日開催なし」と示す
+  // ---- 推奨レースの一覧（その日・選んだ券種。締切後も推奨と結果を残す） ----
+  function recRaces() {
+    if (!state.day) return [];
+    return state.day.venues
+      .flatMap((v) => v.races.filter(isRec).map((r) => ({ v, r })))
+      .sort((a, b) => (a.r.t || "").localeCompare(b.r.t || "") || a.v.code - b.v.code);
+  }
+  function recStatus(r) {
+    const o = outcomeOf(r);
+    if (r.void) return { cls: "void", text: "中止" };
+    if (o) return o.rank === 1 ? { cls: "hit", text: "✓ 的中", spoken: "的中" } : { cls: "miss", text: `外れ・正解は予測${o.rank}位` };
+    if (isClosed(r) || (r.t && state.date < todayJST())) return { cls: "wait", text: "結果待ち" };
+    return { cls: "open", text: "締切前" };
+  }
+  function renderRecList() {
+    const items = recRaces();
+    const open = items.filter(({ r }) => !isClosed(r) && !r.res).length;
+    const hit = items.filter(({ r }) => isHit(r)).length;
+    const done = items.filter(({ r }) => outcomeOf(r)).length;
+    const when = state.date === todayJST() ? "本日" : "この日";
+    $("rec-toggle-count").textContent = items.length
+      ? `${when} ${items.length}レース` + (open ? `・締切前 ${open}` : "") + (done ? `・的中 ${hit}/${done}` : "")
+      : `${when}はまだありません`;
+    $("rec-toggle-sr").textContent = items.length
+      ? `${when}の推奨 ${items.length}レース。` + (open ? `締切前 ${open}レース。` : "") + (done ? `結果の出た${done}レース中${hit}レースが的中。` : "")
+      : `${when}の推奨はまだありません。`;
+    $("rec-toggle").setAttribute("aria-expanded", String(Boolean(state.recOpen)));
+    $("rec-toggle-arrow").textContent = state.recOpen ? "閉じる ▴" : "開く ▾";
+    const box = $("rec-list");
+    box.hidden = !state.recOpen;
+    if (!state.recOpen) return;
+    const focusKey = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
+    const sepHtml = `<span class="sep" aria-hidden="true">${BETS[state.bet].sep}</span>`;
+    const seq = BETS[state.bet].sep === "-";
+    const row = ({ v, r }) => {
+      const top = rankedRows(r)[0];
+      const st = recStatus(r);
+      const spokenPick = seq ? `${top.boats.join("-")}の順` : `${top.boats.join("と")}の組`;
+      return `<li><button type="button" class="rl-row rl-row--${st.cls}" data-v="${v.code}" data-r="${r.no}" data-key="${v.code}-${r.no}"` +
+        ` aria-label="${r.t ? spokenTime(r.t) + "締切、" : ""}${v.name}${r.no}レース、予測1位は${spokenPick}、${pct(top.p)}、${st.spoken || st.text}">` +
+        `<span class="rl-time">${r.t || ""}</span><span class="rl-race">${v.name} <b>${r.no}R</b></span>` +
+        `<span class="rl-pick"><span class="pair">${top.boats.map(boat).join(sepHtml)}</span><span class="rl-p">${pctCell(top.p)}</span></span>` +
+        `<span class="rl-status">${st.text}</span></button></li>`;
+    };
+    // 当日は「これから（締切前）」を先に、終わったレースを後に分けて並べる
+    const ahead = items.filter(({ r }) => !isClosed(r) && !r.res && !r.void);
+    const past = items.filter((x) => !ahead.includes(x));
+    const list = (xs) => `<ol class="rl" data-bet="${state.bet}">${xs.map(row).join("")}</ol>`;
+    let html = "";
+    if (!items.length) html = '<p class="empty">推奨レースはまだありません。</p>';
+    else if (state.date === todayJST()) {
+      html = `<h3 class="rl-h">これから（締切前 ${ahead.length}）</h3>` +
+        (ahead.length ? list(ahead) : '<p class="rl-empty">締切前の推奨レースは今はありません。</p>') +
+        (past.length ? `<h3 class="rl-h">終わったレース（${past.length}）</h3>` + list(past) : "");
+    } else html = list(items);
+    box.innerHTML = html +
+      `<p class="rl-note">${BETS[state.bet].short}の推奨です。推奨は展示の情報が入ってから判定するため、締切前のレースは後から加わることがあります。<br>締切後も推奨と結果はここに残ります。</p>`;
+    box.querySelectorAll(".rl-row").forEach((b) =>
+      b.addEventListener("click", () => {
+        selectVenue(Number(b.dataset.v));
+        state.backTo = "rec";
+        selectRace(Number(b.dataset.r), true);
+        $("result-title").focus({ preventScroll: true });
+      })
+    );
+    const back = focusKey && box.querySelector(`[data-key="${focusKey}"]`);
+    if (back) back.focus({ preventScroll: true });
+  }
+
   function renderVenues() {
+    renderRecList();
     const box = $("venues");
     box.innerHTML = "";
     const held = new Map(state.day.venues.map((v) => [v.code, v]));
@@ -457,7 +528,9 @@
     const winSet = new Set(o ? o.win : []);
     renderOutcome(r, o, rows);
     renderAna(r, o);
-    $("back-list-wrap").hidden = !(state.fromList && state.rvKind);
+    const backOk = state.fromList && (state.backTo === "rec" ? state.recOpen : state.rvKind);
+    $("back-list-wrap").hidden = !backOk;
+    $("back-list").textContent = state.backTo === "rec" ? "← 推奨レースの一覧に戻る" : "← 振り返りの一覧に戻る";
     const live = // 読み上げは内容が変わったときだけ入れ直す
       `${title} ${bet.short}${rec ? "、推奨レース" : ""}` +
       (gone.length ? `、${gone.map((n) => n + "号艇").join("・")}欠場` : "") +
@@ -709,7 +782,17 @@
         })
       );
       document.querySelectorAll(".js-refresh").forEach((b) => b.addEventListener("click", refresh));
+      $("rec-toggle").addEventListener("click", () => {
+        state.recOpen = !state.recOpen;
+        renderRecList();
+      });
       $("back-list").addEventListener("click", () => {
+        if (state.backTo === "rec") {
+          scrollToEl($("rec-toggle"), "start");
+          const row = $("rec-list").querySelector(`[data-key="${state.venue}-${state.race}"]`) || $("rec-toggle");
+          row.focus({ preventScroll: true });
+          return;
+        }
         const btn = document.querySelector('.stat-btn[aria-expanded="true"]') || $("review");
         scrollToEl($("review"), "start");
         btn.focus({ preventScroll: true });
@@ -717,6 +800,13 @@
       document.querySelectorAll(".stat-btn").forEach((b) =>
         b.addEventListener("click", () => {
           if (b.getAttribute("aria-disabled") === "true") return;
+          if (b.dataset.kind === "rec") { // 推奨の一覧は上の「推奨レースの一覧」にまとめる
+            state.recOpen = true;
+            renderRecList();
+            scrollToEl($("rec-toggle"), "start");
+            $("rec-toggle").focus({ preventScroll: true });
+            return;
+          }
           state.rvKind = state.rvKind === b.dataset.kind ? null : b.dataset.kind; // 同じ欄をもう一度押すと閉じる
           renderReviewList();
         })

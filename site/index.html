@@ -33,6 +33,15 @@
       <p id="bet-desc" class="bet-desc"></p>
     </section>
 
+    <section class="rec-panel" aria-labelledby="rec-toggle">
+      <button type="button" id="rec-toggle" class="rec-toggle" aria-expanded="false" aria-controls="rec-list">
+        <span class="rec-toggle-main"><span class="rec-star" aria-hidden="true">★</span>推奨レースの一覧</span>
+        <span id="rec-toggle-count" class="rec-toggle-count" aria-hidden="true"></span><span id="rec-toggle-sr" class="sr-only"></span>
+        <span id="rec-toggle-arrow" class="rec-toggle-arrow" aria-hidden="true">開く ▾</span>
+      </button>
+      <div id="rec-list" class="rec-list" hidden></div>
+    </section>
+
     <section id="review" class="review" aria-labelledby="h-review" hidden>
       <h2 id="h-review"><span><span id="rv-day">この日</span>の振り返り</span><small class="rv-bet" id="rv-bet"></small></h2>
       <p class="model-sub review-sub">数字をタップすると、どのレースかの一覧が開きます。「1位」は予測1位の組み合わせのこと。</p>
