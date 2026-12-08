@@ -145,6 +145,8 @@ def _race_entry(r: dict, meta: dict) -> dict:
     entry = {"no": r["race_no"], "exhibition": r["has_exhibition"], "rec": rec, "p": p}
     if r.get("scratched"):
         entry["scratched"] = r["scratched"]
+    if r.get("facts"):
+        entry["f"] = r["facts"]  # 予想AI用：艇ごとのレース内順位（数値そのものは載せない）
     return entry
 
 
@@ -194,6 +196,12 @@ def _ana_summary() -> dict | None:
                           for bt, d in v["bet_types"].items()}}
 
 
+def _rank_calib() -> dict | None:
+    """予測順位ごとの実際の的中率（models/rank_calib.json。予想AIの「過去1年の実績」）。"""
+    path = config.MODEL_DIR / "rank_calib.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+
+
 def write_index(meta: dict) -> None:
     """日付一覧と、券種ごとの成績の集計（検証期間の結果＋公開後の答え合わせ）を書き出す。"""
     live = tracking.summary()
@@ -207,6 +215,7 @@ def write_index(meta: dict) -> None:
                      "recommended": m["recommended_valid"], "live": (live or {}).get(bt)})
     index = {"dates": sorted(p.stem for p in DATA_DIR.glob("????-??-??.json")),
              "ana": _ana_summary(),
+             "rank_calib": _rank_calib(),
              "valid_range": meta["valid_range"], "bet_types": bets,
              # 全国24場（開催のない日も同じ順で並べるため）
              "venues": [{"code": c, "name": n} for c, n in sorted(config.VENUES.items())],

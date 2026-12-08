@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from boatrace import config  # noqa: E402
 
 FILES = ("win.txt", "top2.txt", "meta.json", "ana_valid.json")
+OPTIONAL = ("rank_calib.json",)  # 無くても差し替えはできる（予想AIの「過去1年の実績」）
 
 
 def main() -> int:
@@ -24,11 +25,16 @@ def main() -> int:
     cur = json.loads((config.MODEL_DIR / "meta.json").read_text(encoding="utf-8"))
     archive = config.MODEL_DIR / "archive" / cur["train_range"][1]
     archive.mkdir(parents=True, exist_ok=True)
-    for f in FILES:
+    for f in FILES + OPTIONAL:
         if (config.MODEL_DIR / f).exists():
             shutil.copy2(config.MODEL_DIR / f, archive / f)
     for f in FILES:
         shutil.copy2(cand / f, config.MODEL_DIR / f)
+    for f in OPTIONAL:  # 候補に無ければ、旧モデルの数字を残さない（別のモデルの実績になるため）
+        if (cand / f).exists():
+            shutil.copy2(cand / f, config.MODEL_DIR / f)
+        else:
+            (config.MODEL_DIR / f).unlink(missing_ok=True)
     new = json.loads((config.MODEL_DIR / "meta.json").read_text(encoding="utf-8"))
     print(f"差し替えました: 学習 {new['train_range'][0]}〜{new['train_range'][1]}（旧モデルは {archive}）")
     return 0

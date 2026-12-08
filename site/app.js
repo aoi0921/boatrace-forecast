@@ -505,8 +505,10 @@
     const r = v && v.races.find((x) => x.no === state.race);
     const box = $("result");
     const bet = BETS[state.bet];
+    if (window.BoatAI) window.BoatAI.updateContext();
     if (!r) {
       box.hidden = true;
+      if (window.BoatAI) window.BoatAI.renderTake(null, null);
       document.title = "ボートレース 確率予測";
       return;
     }
@@ -550,6 +552,7 @@
     const winSet = new Set(o ? o.win : []);
     renderOutcome(r, o, rows);
     renderAna(r, o);
+    if (window.BoatAI) window.BoatAI.renderTake(r, o); // 推奨レースの「AIの所感」（ai.js）
     const backOk = state.fromList && (state.backTo === "rec" ? state.recOpen : state.rvKind);
     $("back-list-wrap").hidden = !backOk;
     $("back-list").textContent = state.backTo === "rec" ? "← 推奨レースの一覧に戻る" : "← 振り返りの一覧に戻る";
@@ -895,6 +898,12 @@
       showError("予測データを読み込めませんでした。時間をおいて再読み込みしてください。");
     }
   }
+
+  // 予想AI（ai.js）に渡す部品。予想AIはこの状態と表示の部品だけを使い、データは書き換えない
+  window.BoatApp = {
+    state, BETS, pct, esc, anaOf, outcomeOf, isRec, isClosed,
+    goRace(code, no) { selectVenue(code); selectRace(no, false); },
+  };
 
   init();
 })();

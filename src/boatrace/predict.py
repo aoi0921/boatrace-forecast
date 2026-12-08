@@ -9,6 +9,19 @@ from boatrace import combos, config, features
 
 MODEL_DIR = config.MODEL_DIR
 
+# 予想AIの所感に使う、レース内での順位（1＝いちばん良い）。数値そのもの（勝率・タイムなど出走表の項目）は
+# 公開せず、レース前に分かる情報から作った「6艇の中で何番目か」だけを渡す。並び＝FACT_COLS の順。
+FACT_COLS = ["course", "ex_time_rank", "st_rank", "nat_rate_rank", "motor_rank", "f30_top2_rank"]
+
+
+def race_facts(g) -> list[list]:
+    """1レース分（1〜6号艇の6行）→ 艇ごとの [進入コース, 展示タイム順位, 展示ST順位, 全国勝率順位, モーター順位, 直近30日の調子順位]。
+    分からない値は None。"""
+    out = []
+    for _, row in g.iterrows():
+        out.append([None if (c not in row or row[c] != row[c]) else int(row[c]) for c in FACT_COLS])
+    return out
+
 
 def load_models() -> tuple[dict, dict[str, lgb.Booster]]:
     meta = json.loads((MODEL_DIR / "meta.json").read_text(encoding="utf-8"))
@@ -53,5 +66,6 @@ def predict_day(con: sqlite3.Connection, day: str, scratched: dict[str, set[int]
         p = {bt: combos.drop_boats(np.asarray(probs[bt][n], dtype=float), combos.BET_TYPES[bt][1], gone)
              for bt in combos.BET_TYPES}
         out.append({"race_id": rid, "venue_code": vc, "venue_name": config.VENUES[vc], "race_no": int(row["race_no"]),
-                    "probs": p, "has_exhibition": int(row["n_exhibited"]) >= 6 - len(gone), "scratched": sorted(gone)})
+                    "probs": p, "has_exhibition": int(row["n_exhibited"]) >= 6 - len(gone), "scratched": sorted(gone),
+                    "facts": race_facts(df[df["race_id"] == rid])})
     return out

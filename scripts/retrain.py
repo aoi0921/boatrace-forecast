@@ -27,7 +27,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from boatrace import combos, config, features, predict  # noqa: E402
+from boatrace import calib, combos, config, features, predict  # noqa: E402
 from eval_ana import N_ANA, ROUGH_LINE  # noqa: E402
 from train_model import (GAMMA_GRID, all_probs, evaluate, fit, keep_full_races,  # noqa: E402
                          payouts, pick_threshold_by_share, recommend_stats, to_matrix)
@@ -90,7 +90,8 @@ def score(con, test: pd.DataFrame, boosters: dict, method: str, gamma: list, th:
     pays = {bt: payouts(con, start.isoformat(), end.isoformat(), name) for bt, (name, _) in combos.BET_TYPES.items()}
     ev = {bt: evaluate(ids, probs[bt], pays[bt], LABELS[bt]) for bt in LABELS}
     rec = {bt: recommend_stats(ev[bt], th[bt]) for bt in LABELS}
-    return {"ev": ev, "rec": rec, "ana": ana_stats(ids, probs, pays, start, end)}
+    return {"ev": ev, "rec": rec, "ana": ana_stats(ids, probs, pays, start, end),
+            "calib": calib.rank_calib(ids, probs, pays, LABELS)}
 
 
 def ana_stats(ids, probs: dict, pays: dict, start: date, end: date) -> dict:
@@ -191,6 +192,7 @@ def main() -> int:
     }
     (CANDIDATE_DIR / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     (CANDIDATE_DIR / "ana_valid.json").write_text(json.dumps(sA["ana"], ensure_ascii=False, indent=1), encoding="utf-8")
+    (CANDIDATE_DIR / "rank_calib.json").write_text(json.dumps(sA["calib"], ensure_ascii=False, indent=1), encoding="utf-8")
 
     lines = [f"# 学び直しの結果（{datetime.now():%Y-%m-%d %H:%M}）", "",
              f"- 最新の日 T = {T}。検証は {v_start}〜{T}（直近1年、ランダム分割なし）",

@@ -100,6 +100,12 @@
         <ul id="review-note-list"></ul>
         <p class="review-note-sub">決まり手・スタート・展示タイム・予測から自動で作った推測です（理由を断定するものではありません）。</p>
       </section>
+      <section id="ai-take" class="ai-take" aria-labelledby="ai-take-title" hidden>
+        <h3 id="ai-take-title">AIの所感</h3>
+        <ul id="ai-take-list"></ul>
+        <p class="ai-note">AIの所感（データからの推測）です。結果を保証するものではありません。</p>
+        <button type="button" id="ai-ask-pick" class="link-btn">自分の予想を予想AIに聞く →</button>
+      </section>
       <p id="result-meta" class="result-meta"><span id="result-meta-text"></span> <button type="button" class="refresh-inline js-refresh">↻ 更新</button></p>
       <h3 class="racers-title" id="h-racers">出走選手</h3>
       <ul id="racers" class="racers" aria-labelledby="h-racers"></ul>
@@ -156,6 +162,23 @@
     </div>
   </footer>
 
+  <button type="button" id="ai-fab" class="ai-fab" aria-expanded="false" aria-controls="ai-panel" aria-label="予想AIに聞く">AIに聞く</button>
+  <section id="ai-panel" class="ai-panel" role="dialog" aria-modal="true" aria-labelledby="ai-panel-title" hidden>
+    <div class="ai-head">
+      <h2 id="ai-panel-title">予想AI</h2>
+      <button type="button" id="ai-close" class="ai-close" aria-label="予想AIを閉じる">×</button>
+    </div>
+    <p id="ai-context" class="ai-context"></p>
+    <div id="ai-log" class="ai-log" role="log" aria-live="polite" aria-relevant="additions"></div>
+    <div id="ai-quick" class="ai-quick" role="group" aria-label="よく使う質問"></div>
+    <form id="ai-form" class="ai-form">
+      <label class="sr-only" for="ai-input">自分の予想や質問</label>
+      <input id="ai-input" type="text" inputmode="text" autocomplete="off" placeholder="例：4-1-2 や 1=3">
+      <button type="submit">送る</button>
+    </form>
+  </section>
+
+  <script src="ai.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

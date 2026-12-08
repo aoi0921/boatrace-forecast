@@ -15,7 +15,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from boatrace import combos, config, features, predict  # noqa: E402
+from boatrace import calib, combos, config, features, predict  # noqa: E402
 from train_model import keep_full_races, payouts, to_matrix  # noqa: E402
 
 ROUGH_LINE = 0.50  # 本命が2着以内に入る確率がこれ未満なら「荒れそう」
@@ -49,12 +49,14 @@ def main() -> None:
     print(f"検証期間 {config.VALID_START}〜{config.FULL_END} / {len(ids):,}レース")
     print(f"本命が1号艇の割合 {np.mean(fav == 1):.1%} / 荒れそう（本命の2着以内確率<{ROUGH_LINE:.0%}）"
           f" {rough.sum():,}レース（{rough.mean():.1%}）\n")
+    all_pays = {}
     out = {"rough_line": ROUGH_LINE, "n_ana": N_ANA, "valid_range": [config.VALID_START, config.FULL_END],
            "rough_share": float(rough.mean()), "bet_types": {}}
     print("| 券種 | 対象 | レース | 本命が絡まない決着 | 穴の候補3組の的中率 | 穴の回収率 | 予測上位3組の的中率 | 上位3組の回収率 |")
     print("|---|---|---|---|---|---|---|---|")
     for bt, (name, labels) in combos.BET_TYPES.items():
         pays = payouts(con, config.VALID_START, config.FULL_END, name)
+        all_pays[bt] = pays
         has_fav = np.array([[str(f) in lab.split("-") for lab in labels] for f in fav])
         p = probs[bt]
         order_all = np.argsort(-p, axis=1)
@@ -83,6 +85,9 @@ def main() -> None:
                   f"{hit_t / n:.1%} | {ret_t / cost:.1%} |")
     # サイトに載せる検証結果（回収率はサイトには出さない。払戻を含むため手元の確認用）
     (config.MODEL_DIR / "ana_valid.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    # 予測順位ごとの実際の的中率（予想AIが「過去1年の実績」として使う）
+    rc = calib.rank_calib(ids, probs, all_pays, {bt: labels for bt, (_, labels) in combos.BET_TYPES.items()})
+    (config.MODEL_DIR / "rank_calib.json").write_text(json.dumps(rc, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":
