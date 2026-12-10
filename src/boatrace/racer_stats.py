@@ -9,6 +9,7 @@
   {"date", "from", "to", "m_from",
    "racers": {登録番号: {"s": [出走, 1着, 2着以内, 平均ST], "c": [[出走, 1着, 2着以内] × コース1〜6],
                          "v": [出走, 1着, 2着以内]（その日の場）, "l10": ["1","3","F",…]（新しい順）,
+                         "la": "13F2…"（直近1年の全着順を1文字ずつ、新しい順）,
                          "cf": [[1着,2着,…,6着,失格など] × コース1〜6]（コース別の着順の回数）,
                          "vs": {場コード: [出走, 1着, 2着以内]}（場ごと＝レース場との相性）}},
    "motors": {"場コード-番号": [出走, 2着以内]},
@@ -25,7 +26,7 @@ from . import config, form
 OUT_DIR = config.SITE_DIR / "data" / "racers"
 RACER_DAYS, MOTOR_DAYS = 365, 90
 LAST_N = 10
-VER = 2  # 書き出す形を変えたら上げる（古い形のファイルを作り直すため）
+VER = 3  # 書き出す形を変えたら上げる（古い形のファイルを作り直すため）
 CLASSES = ("A1", "A2", "B1", "B2")
 
 
@@ -59,9 +60,10 @@ def build(con, day: str) -> dict:
             course.append([len(x), int(x["win"].sum()), int(x["top2"].sum())])
         v = s[s["venue_code"] == venue_of.get(t)]
         last = g.sort_values(["race_date", "race_no"], ascending=False)
-        last = last[last["started"] == 1].head(LAST_N)
-        marks = [str(int(x.res_rank)) if x.fin else str(x.res_rank_text or "").strip()[:1]
-                 for x in last.itertuples()]
+        last = last[last["started"] == 1]
+        allm = [str(int(x.res_rank)) if x.fin else (str(x.res_rank_text or "").strip()[:1] or "?")
+                for x in last.itertuples()]
+        marks = allm[:LAST_N]
         cf = []
         for c in range(1, 7):
             x = s[s["res_course"] == c]
@@ -69,7 +71,7 @@ def build(con, day: str) -> dict:
         vs = {str(int(vc)): [len(x), int(x["win"].sum()), int(x["top2"].sum())] for vc, x in s.groupby("venue_code")}
         racers[str(int(t))] = {"s": [len(s), int(s["win"].sum()), int(s["top2"].sum()), st], "c": course,
                                "v": [len(v), int(v["win"].sum()), int(v["top2"].sum())], "l10": marks,
-                               "cf": cf, "vs": vs}
+                               "la": "".join(allm), "cf": cf, "vs": vs}
 
     out_m = {}
     hm = h[(h["race_date"] >= m_from) & (h["started"] == 1)]

@@ -146,26 +146,42 @@
       `</tbody></table><p class="rs-note">ふつうは号艇と同じコースに入りますが、変わることもあります。` +
       (small ? `出走が${FEW}走未満のコースは「参考」とし、割合ではなく回数で示しています。` : "") + `</p>`;
     if (s.cf) {
-      html += `<details class="rs-more"><summary>着順の内訳を見る（コース別に何着が何回か）</summary><div class="rs-scroll" role="region" aria-label="コース別の着順の回数">` +
+      html += `<h4 class="rs-h">コース別の着順<small>何着が何回か</small></h4><div class="rs-scroll" role="region" aria-label="コース別の着順の回数">` +
         `<table class="rs-table rs-table--fin"><caption class="sr-only">コース別の着順の回数</caption><thead><tr><th scope="col">コース</th>` +
-        [1, 2, 3, 4, 5, 6].map((k) => `<th scope="col"${k < 3 ? ' class="rs-good"' : ""}>${k}着</th>`).join("") + `<th scope="col">失格等</th></tr></thead><tbody>` +
+        [1, 2, 3, 4, 5, 6].map((k) => `<th scope="col"${k < 3 ? ' class="rs-good"' : ""}>${k}着</th>`).join("") + `<th scope="col">失格など</th></tr></thead><tbody>` +
         s.cf.map((row, i) => `<tr${i + 1 === boatNo ? ' class="rs-mine"' : ""}><th scope="row">${i + 1}コース</th>` +
           row.map((k, j) => `<td${k && j < 2 ? ' class="rs-good"' : ""}>${k || '<span class="rs-zero">0</span>'}</td>`).join("") + "</tr>").join("") +
-        `</tbody></table></div><p class="rs-note">太字は1着・2着の回数。</p></details>`;
+        `</tbody></table></div><p class="rs-note">1着・2着の列は太字。</p>`;
     }
     html += affinity(d, s, venue);
-    if (s.l10.length) {
-      const signs = [...new Set(s.l10.filter((m) => !/\d/.test(m)))].filter((m) => SIGN[m]);
-      html += `<h4 class="rs-h">直近${s.l10.length}走の着順<small>左が新しい・1着＝塗り、2着＝枠</small></h4><ol class="rs-last">` +
-        s.l10.map((m) => `<li class="${m === "1" ? "rs-1" : m === "2" ? "rs-2" : /\d/.test(m) ? "" : "rs-x"}">${esc(m)}</li>`).join("") + "</ol>" +
-        (signs.length ? `<p class="rs-note">${signs.map((m) => `${m}＝${SIGN[m]}`).join("、")}</p>` : "");
-    }
     const mo = d.motors[`${A().state.venue}-${x.m}`];
     html += `<h4 class="rs-h">モーター（${x.m != null ? `${x.m}号機` : "番号なし"}）<small>${esc(venue)}・直近90日</small></h4>` +
       (!(mo && mo[0]) ? `<p class="rs-line">直近90日の成績がありません。</p>`
         : (mo[0] < FEW ? `<p class="rs-line">${mo[0]}走して2着以内${mo[1]}回<span class="rs-tag">参考</span>`
           : `<p class="rs-line">出走 ${mo[0]}・2着以内率 ${rate(mo[1], mo[0])}`) +
           `<small class="rs-ref">6艇のうち2艇が2着以内なので、平均は約33%</small></p>`);
+    // 直近1年の全着順（新しい順）。1行＝10走、1行目が直近10走。古い形のデータ（la が無い）は直近10走だけ
+    const all = s.la ? s.la.split("") : s.l10;
+    if (all.length) {
+      const isNum = (m) => /\d/.test(m);
+      const signs = [...new Set(all.filter((m) => !isNum(m)))].filter((m) => SIGN[m]);
+      const cnt = (m) => all.filter((x) => x === m).length;
+      const other = all.filter((m) => !isNum(m)).length;
+      const word = (m) => (isNum(m) ? `${m}着` : SIGN[m] || m);
+      const chip = (m) => `<li class="${m === "1" ? "rs-1" : m === "2" ? "rs-2" : isNum(m) ? "" : "rs-x"}">${esc(m)}</li>`;
+      const rows = [];
+      for (let i = 0; i < all.length; i += 10) rows.push(all.slice(i, i + 10));
+      html += `<h4 class="rs-h">直近1年の全着順（${all.length}走）</h4>` +
+        `<table class="rs-table rs-table--cnt"><caption class="sr-only">着順ごとの回数</caption><thead><tr>` +
+        [1, 2, 3, 4, 5, 6].map((k) => `<th scope="col"${k < 3 ? ' class="rs-good"' : ""}>${k}着</th>`).join("") + `<th scope="col">失格など</th></tr></thead>` +
+        `<tbody><tr>${[1, 2, 3, 4, 5, 6].map((k) => `<td${k < 3 ? ' class="rs-good"' : ""}>${cnt(String(k))}</td>`).join("")}<td>${other}</td></tr></tbody></table>` +
+        `<p class="sr-only">直近10走は新しい順に${all.slice(0, 10).map(word).join("、")}。</p>` +
+        `<p class="rs-legend" aria-hidden="true"><span class="rs-sw rs-1">1</span>1着　<span class="rs-sw rs-2">2</span>2着　<span class="rs-sw rs-x">F</span>失格など　左上が新しい</p>` +
+        `<div class="rs-grid" aria-hidden="true">` +
+        rows.map((r, i) => (i === 0 ? '<p class="rs-sep rs-sep--first">直近10走</p>' : i === 1 ? '<p class="rs-sep">それより前</p>' : "") +
+          `<div class="rs-row"><span class="rs-idx">${i * 10 + 1}〜${i * 10 + r.length}</span><ol class="rs-last rs-last--all">${r.map(chip).join("")}</ol></div>`).join("") +
+        `</div>` + (signs.length ? `<p class="rs-note">${signs.map((m) => `${m}＝${SIGN[m]}`).join("、")}</p>` : "");
+    }
     html += `<p class="rs-note">期間：${ymd(d.from)}〜${ymd(d.to)}。フライングなどは出走に数え、1着・2着以内には入れていません。</p>`;
     return html;
   }
