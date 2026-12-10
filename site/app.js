@@ -603,8 +603,12 @@
       .map((x, k) => {
         const n = k + 1;
         const off = gone.includes(n);
-        return `<li${off ? ' class="gone"' : ""}>${boat(n)}<span class="rname">${esc(x.n || "—")}</span>` +
-          (x.c ? `<span class="rcls">${esc(x.c)}</span>` : "") + (off ? '<span class="sr-only">（欠場）</span>' : "") + "</li>";
+        const inner = `${boat(n)}<span class="rname">${esc(x.n || "—")}</span>` +
+          (x.c ? `<span class="rcls">${esc(x.c)}</span>` : "") + (off ? '<span class="sr-only">（欠場）</span>' : "");
+        // 登録番号がある日は、押すと選手の成績が開くボタンにする（racer.js）
+        return `<li${off ? ' class="gone"' : ""}>` + (x.t
+          ? `<button type="button" class="rbtn" data-boat="${n}" aria-haspopup="dialog">${inner}<span class="rgo" aria-hidden="true">›</span><span class="sr-only">の成績を見る</span></button>`
+          : inner) + "</li>";
       })
       .join("");
   }

@@ -19,7 +19,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from boatrace import config, db, growth, live, manual_input, pipeline, predict, reflection, sitegen, tracking  # noqa: E402
+from boatrace import config, db, growth, live, manual_input, pipeline, predict, racer_stats, reflection, sitegen, tracking  # noqa: E402
 from boatrace.http_client import AccessRestricted  # noqa: E402
 
 RESULT_LOOKBACK_DAYS = 14  # PCを起動しない日が続いても、起動時に14日前までの答え合わせをまとめて取り込む
@@ -109,6 +109,12 @@ def main() -> int:
                           sitegen.deadlines(con, today.isoformat()), now.strftime("%H:%M"))
         sitegen.attach_live_results(con, today.isoformat())
         print(f"予測を書き出し: {len(races)}レース（展示反映 {sum(r['has_exhibition'] for r in races)}）")
+        # 選手の成績（選手名をタップすると開く欄。1日1回、出走表が変わったときだけ作り直す）
+        try:
+            if racer_stats.write(con, today.isoformat()):
+                print("選手の成績を書き出し")
+        except Exception as e:  # noqa: BLE001
+            print(f"::warning::選手の成績の書き出しに失敗: {e}")
     sitegen.write_index(meta)
     prune_work_dir(today)
     return 0

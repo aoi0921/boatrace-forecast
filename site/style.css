@@ -553,3 +553,55 @@ main { padding-bottom: 72px; }
 .growth-few[hidden] { display: none; }
 .growth-month > summary { font-size: .9375rem; }
 .growth-more summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-weight: 700; font-size: .8125rem; cursor: pointer; }
+
+/* 選手の成績（名前を押すと開く） */
+.racers-hint { margin-left: 8px; font-weight: 400; font-size: .75rem; color: var(--text); opacity: .8; }
+.rbtn { display: flex; align-items: center; gap: 6px; min-width: 0; width: 100%; min-height: 44px; padding: 0 6px; margin: 0 -6px;
+  border: 1px solid transparent; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.rbtn .rname { text-decoration: underline dotted; text-decoration-color: var(--muted); text-underline-offset: 3px; }
+.rbtn .rgo { flex: none; margin-left: auto; color: var(--muted); font-weight: 700; }
+.rbtn:hover { border-color: var(--line); }
+.rbtn:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.racer-dlg { width: min(440px, calc(100vw - 24px)); max-height: 85dvh; padding: 0; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); color: var(--text); }
+.racer-dlg::backdrop { background: rgba(0, 0, 0, .45); }
+.rs-head { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.rs-title { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.0625rem; }
+.rs-title .boat { width: 28px; height: 28px; flex: none; }
+.rs-title .rcls { font-size: .75rem; font-weight: 400; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.rs-close { min-width: 44px; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: none; color: inherit; font-size: 1.25rem; cursor: pointer; }
+.rs-close:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.rs-body { padding: 4px 12px 14px; }
+.rs-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0 0; }
+.rs-sum div { border: 1px solid var(--line); border-radius: 8px; padding: 6px; text-align: center; }
+.rs-sum dt { font-size: .75rem; color: var(--muted); white-space: nowrap; }
+.rs-sum dd { margin: 2px 0 0; font-size: 1.0625rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rs-sum dd small { margin-left: 1px; font-size: .75rem; font-weight: 600; }
+.rs-sum .rs-sub { font-size: .75rem; font-weight: 400; color: var(--muted); }
+@media (max-width: 420px) { .rs-sum { grid-template-columns: repeat(2, 1fr); } }
+.rs-h { margin: 14px 0 4px; font-size: .875rem; }
+.rs-h small { margin-left: 6px; font-weight: 400; font-size: .75rem; color: var(--muted); }
+.rs-table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.rs-table th, .rs-table td { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: right; }
+.rs-table th:first-child { text-align: left; }
+.rs-table thead th { font-size: .75rem; color: var(--muted); }
+.rs-table th small { margin-left: 4px; font-size: .6875rem; font-weight: 700; color: var(--accent); }
+.rs-mine th, .rs-mine td { background: var(--accent-soft); }
+.rs-h--first { margin-top: 10px; }
+.rs-warn { margin: 0 0 4px; font-size: .75rem; color: var(--text); }
+.rs-cnt { color: var(--muted); }
+.rs-tag { display: inline-block; margin-left: 6px; padding: 0 4px; border: 1px solid var(--muted); border-radius: 4px; font-size: .75rem; font-weight: 400; color: var(--muted); }
+.rs-line { margin: 0; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.rs-ref { display: block; font-size: .75rem; color: var(--muted); }
+.rs-last { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.rs-last li { min-width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line);
+  border-radius: 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rs-last .rs-1 { border-color: var(--hit); background: var(--hit-soft); color: var(--hit); }
+.rs-last .rs-2 { border: 2px solid var(--hit); color: var(--hit); }
+.rs-last .rs-x { color: var(--muted); border-style: dashed; }
+.rs-note { margin: 10px 0 0; font-size: .75rem; color: var(--muted); line-height: 1.6; }
+.rs-empty { margin: 12px 0; color: var(--muted); }
+.rs-foot { padding: 0 12px 12px; }
+.rs-close2 { width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.rs-close2:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }

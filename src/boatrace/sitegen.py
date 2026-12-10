@@ -23,14 +23,16 @@ def deadlines(con, day: str) -> dict[tuple[int, int], str]:
 
 
 def racers(con, day: str) -> dict[tuple[int, int], list[dict]]:
-    """(場コード, レース番号) → 1〜6号艇の選手名と級別。番組表（レース前に公開）の情報だけを使う。"""
+    """(場コード, レース番号) → 1〜6号艇の選手名・級別・登録番号(t)・モーター番号(m)。番組表（レース前に公開）の情報だけを使う。
+    登録番号とモーター番号は、選手の成績（site/data/racers/）を引くための鍵。"""
     out: dict[tuple[int, int], list[dict]] = {}
-    for jcd, rno, boat, name, cls in con.execute(
-            "SELECT r.venue_code, r.race_no, e.boat_no, e.racer_name, e.racer_class FROM entries e "
+    for jcd, rno, boat, name, cls, toban, motor in con.execute(
+            "SELECT r.venue_code, r.race_no, e.boat_no, e.racer_name, e.racer_class, e.toban, e.motor_no FROM entries e "
             "JOIN races r USING(race_id) WHERE r.race_date=? ORDER BY e.boat_no", (day,)):
         lst = out.setdefault((jcd, rno), [{"n": "", "c": ""} for _ in range(6)])
         if 1 <= boat <= 6:
-            lst[boat - 1] = {"n": (name or "").replace("　", "").strip(), "c": cls or ""}
+            lst[boat - 1] = {"n": (name or "").replace("　", "").strip(), "c": cls or "",
+                             "t": int(toban) if toban else None, "m": int(motor) if motor else None}
     return out
 
 

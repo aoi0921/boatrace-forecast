@@ -16,6 +16,7 @@
 """
 import ctypes
 import json
+import os
 import msvcrt
 import subprocess
 import sys
@@ -108,7 +109,8 @@ def run(resume: bool) -> int:
         p.pop("rest_until", None)
         write_pending(p)
 
-    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "retrain.py")], cwd=ROOT, capture_output=True,
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")  # 子の出力を UTF-8 に（読み取り側と合わせる）
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "retrain.py")], cwd=ROOT, capture_output=True, env=env,
                        text=True, encoding="utf-8", errors="replace")
     last = [x for x in r.stdout.splitlines() if x.startswith("**")]
     log(f"学び直し 終了コード {r.returncode}: {last[-1] if last else ''}")

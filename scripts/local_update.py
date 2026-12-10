@@ -53,6 +53,8 @@ def run(cmd: list[str], timeout: int = 300) -> subprocess.CompletedProcess:
 
 
 def main() -> int:
+    # 起動したことを先に残す（タスクが動いたのに止まったのか、そもそも起動しなかったのかを見分けるため。2026-12-10）
+    log("開始")
     try:
         r = run([str(PYTHON), "scripts/daily_update.py"], timeout=TIMEOUT_SEC)
     except subprocess.TimeoutExpired:
@@ -80,4 +82,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception as e:  # noqa: BLE001  pythonw では画面に出ないため、思わぬ失敗も記録に残す
+        log(f"思わぬエラーで中断: {type(e).__name__}: {e}")
+        sys.exit(1)

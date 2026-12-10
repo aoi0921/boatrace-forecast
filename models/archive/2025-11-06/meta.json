@@ -1,0 +1,133 @@
+{
+  "method": "top2",
+  "gamma": [
+    0.6,
+    0.4
+  ],
+  "features": [
+    "venue_code",
+    "race_no",
+    "distance_m",
+    "meet_day",
+    "is_final_day",
+    "grade",
+    "race_type",
+    "bi_weather",
+    "bi_wind_dir",
+    "bi_wind_speed_m",
+    "bi_wave_cm",
+    "bi_air_temp_c",
+    "bi_water_temp_c",
+    "boat_no",
+    "course",
+    "class_rank",
+    "age",
+    "weight_kg",
+    "nat_win_rate",
+    "nat_2rate",
+    "loc_win_rate",
+    "loc_2rate",
+    "motor_2rate",
+    "boat_2rate",
+    "exhibition_time",
+    "bi_tilt",
+    "bi_exhibit_st",
+    "bi_adjust_weight",
+    "has_propeller",
+    "has_parts",
+    "p_win_rate",
+    "p_top2_rate",
+    "p_avg_st",
+    "p_starts",
+    "pc_starts",
+    "pc_top2_rate",
+    "pc_avg_st",
+    "pc_firsts_rate",
+    "ex_time_rank",
+    "ex_time_diff",
+    "nat_rate_rank",
+    "nat_rate_gap",
+    "motor_rank",
+    "st_rank",
+    "p_win_rank",
+    "pc_top2_rank"
+  ],
+  "train_range": [
+    "2023-11-07",
+    "2025-11-06"
+  ],
+  "valid_range": [
+    "2025-11-07",
+    "2026-11-06"
+  ],
+  "iterations": {
+    "win": 230,
+    "top2": 205
+  },
+  "bet_types": {
+    "nirenpuku": {
+      "threshold": 0.402,
+      "valid": {
+        "n": 55717,
+        "logloss": 2.021637841037993,
+        "top1": 0.32286375791948596,
+        "top3": 0.6524041136457455,
+        "top5": 0.8053017929895723,
+        "top10": 0.9579123068363337,
+        "top20": 1.0,
+        "baseline": 0.2466213184485884
+      },
+      "recommended_valid": {
+        "races": 8378,
+        "share": 0.15036703340093688,
+        "hit_rate": 0.4737407495822392,
+        "roi": 0.8442229649080927
+      }
+    },
+    "sanrenpuku": {
+      "threshold": 0.262,
+      "valid": {
+        "n": 55661,
+        "logloss": 2.3856389147272288,
+        "top1": 0.24067120605091535,
+        "top3": 0.5265985160166005,
+        "top5": 0.6894773719480426,
+        "top10": 0.8904619033075223,
+        "top20": 1.0,
+        "baseline": 0.177574962720756
+      },
+      "recommended_valid": {
+        "races": 8932,
+        "share": 0.16047142523490415,
+        "hit_rate": 0.3769592476489028,
+        "roi": 0.8670062695924765
+      }
+    },
+    "sanrentan": {
+      "threshold": 0.087,
+      "valid": {
+        "n": 55712,
+        "logloss": 3.8636698817370854,
+        "top1": 0.09173966111430212,
+        "top3": 0.23075818495117748,
+        "top5": 0.33123923032739805,
+        "top10": 0.499694859276278,
+        "top20": 0.680786904078116,
+        "baseline": 0.07172601952900631
+      },
+      "recommended_valid": {
+        "races": 8701,
+        "share": 0.15617820218265366,
+        "hit_rate": 0.15561429720721756,
+        "roi": 0.8493506493506493
+      }
+    }
+  },
+  "adjust": {
+    "c1": {
+      "a": 1.0,
+      "b": 1.38
+    }
+  },
+  "adjust_note": "2026-12-09 段階3：2連複の確率の鋭さ（b は検証期間の前半で決定。docs/experiments.md）"
+}

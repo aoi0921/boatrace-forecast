@@ -158,6 +158,9 @@ def table(title: str, s: dict) -> list[str]:
 
 
 def main() -> int:
+    # 出力を UTF-8 に固定（タスク スケジューラから動くと Windows の既定 cp932 になり、「✓」などで止まるため。2026-12-09）
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     con = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True)
     T = last_complete_day(con)
     v_start = T - timedelta(days=VALID_DAYS - 1)
