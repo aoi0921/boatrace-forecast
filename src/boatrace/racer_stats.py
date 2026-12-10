@@ -8,8 +8,14 @@
 書き出し：site/data/racers/<日付>.json（その日に走る選手とモーターの分だけ）
   {"date", "from", "to", "m_from",
    "racers": {登録番号: {"s": [出走, 1着, 2着以内, 平均ST], "c": [[出走, 1着, 2着以内] × コース1〜6],
-                         "v": [出走, 1着, 2着以内]（その日の場）, "l10": ["1","3","F",…]（新しい順）}},
-   "motors": {"場コード-番号": [出走, 2着以内]}}
+                         "v": [出走, 1着, 2着以内]（その日の場）, "l10": ["1","3","F",…]（新しい順）,
+                         "cf": [[1着,2着,…,6着,失格など] × コース1〜6]（コース別の着順の回数）,
+                         "vs": {場コード: [出走, 1着, 2着以内]}（場ごと＝レース場との相性）}},
+   "motors": {"場コード-番号": [出走, 2着以内]},
+   "venues": {場コード: {"c": [[出走,1着,2着以内] × コース1〜6], "k": {級別: [[出走,1着,2着以内] × コース1〜6]}}},
+   "nation": {"c": …, "k": …}（全国。形は venues と同じ）, "vn": {場コード: 場の名前}}
+venues はその日に開催の場だけ。
+場の傾向（venues / nation）の級別は番組表の級別（レース前に分かる）、コースは実際の進入コース。
 """
 import json
 from datetime import date, timedelta
@@ -19,6 +25,8 @@ from . import config, form
 OUT_DIR = config.SITE_DIR / "data" / "racers"
 RACER_DAYS, MOTOR_DAYS = 365, 90
 LAST_N = 10
+VER = 2  # 書き出す形を変えたら上げる（古い形のファイルを作り直すため）
+CLASSES = ("A1", "A2", "B1", "B2")
 
 
 def _today_entries(con, day: str) -> list[tuple]:
@@ -54,15 +62,48 @@ def build(con, day: str) -> dict:
         last = last[last["started"] == 1].head(LAST_N)
         marks = [str(int(x.res_rank)) if x.fin else str(x.res_rank_text or "").strip()[:1]
                  for x in last.itertuples()]
+        cf = []
+        for c in range(1, 7):
+            x = s[s["res_course"] == c]
+            cf.append([int((x["res_rank"] == k).sum()) for k in range(1, 7)] + [int((x["fin"] == 0).sum())])
+        vs = {str(int(vc)): [len(x), int(x["win"].sum()), int(x["top2"].sum())] for vc, x in s.groupby("venue_code")}
         racers[str(int(t))] = {"s": [len(s), int(s["win"].sum()), int(s["top2"].sum()), st], "c": course,
-                               "v": [len(v), int(v["win"].sum()), int(v["top2"].sum())], "l10": marks}
+                               "v": [len(v), int(v["win"].sum()), int(v["top2"].sum())], "l10": marks,
+                               "cf": cf, "vs": vs}
 
     out_m = {}
     hm = h[(h["race_date"] >= m_from) & (h["started"] == 1)]
     for (vc, mn), g in hm.groupby(["venue_code", "motor_no"]):
         if (vc, mn) in motors:
             out_m[f"{int(vc)}-{int(mn)}"] = [len(g), int(g["top2"].sum())]
-    return {"date": day, "from": r_from, "to": end, "m_from": m_from, "racers": racers, "motors": out_m}
+    venues, nation = _venue_stats(con, r_from, end)
+    venues = {k: v for k, v in venues.items() if int(k) in set(venue_of.values())}  # その日に開催の場だけ
+    names = {str(int(c)): (nm or "").replace("　", "").strip() for c, nm in con.execute(
+        "SELECT venue_code, MAX(venue_name) FROM races WHERE race_date >= ? GROUP BY 1", (r_from,))}
+    return {"ver": VER, "date": day, "from": r_from, "to": end, "m_from": m_from, "racers": racers, "motors": out_m,
+            "venues": venues, "nation": nation, "vn": names}
+
+
+def _venue_stats(con, start: str, end: str) -> tuple[dict, dict]:
+    """場ごと・全国の、進入コース別と級別×進入コース別の [出走, 1着, 2着以内]。数え方は選手の成績と同じ。"""
+    rows = con.execute(
+        "SELECT r.venue_code, e.res_course, e.racer_class, COUNT(*), SUM(e.res_rank=1), SUM(e.res_rank IN (1,2)) "
+        "FROM entries e JOIN races r USING(race_id) WHERE r.res_status='成立' AND r.race_date BETWEEN ? AND ? "
+        "AND e.res_course BETWEEN 1 AND 6 AND (e.res_rank IS NOT NULL OR SUBSTR(TRIM(e.res_rank_text),1,1) IN ('F','L','S')) "
+        "GROUP BY 1,2,3", (start, end)).fetchall()
+
+    def empty():
+        return {"c": [[0, 0, 0] for _ in range(6)], "k": {k: [[0, 0, 0] for _ in range(6)] for k in CLASSES}}
+    venues: dict[str, dict] = {}
+    nation = empty()
+    for vc, c, k, n, w, t2 in rows:
+        for tgt in (venues.setdefault(str(int(vc)), empty()), nation):
+            cell = tgt["c"][c - 1]
+            cell[0] += n; cell[1] += w or 0; cell[2] += t2 or 0
+            if k in CLASSES:
+                cell = tgt["k"][k][c - 1]
+                cell[0] += n; cell[1] += w or 0; cell[2] += t2 or 0
+    return venues, nation
 
 
 def write(con, day: str) -> bool:
@@ -73,7 +114,7 @@ def write(con, day: str) -> bool:
         return False
     if path.exists():
         old = json.loads(path.read_text(encoding="utf-8"))
-        if set(old["racers"]) >= {str(int(t)) for t, _, _ in today}:
+        if old.get("ver") == VER and set(old["racers"]) >= {str(int(t)) for t, _, _ in today}:
             return False
     data = build(con, day)
     OUT_DIR.mkdir(parents=True, exist_ok=True)

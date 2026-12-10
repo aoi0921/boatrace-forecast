@@ -108,6 +108,7 @@
       </section>
       <p id="result-meta" class="result-meta"><span id="result-meta-text"></span> <button type="button" class="refresh-inline js-refresh">↻ 更新</button></p>
       <h3 class="racers-title" id="h-racers">出走選手<small class="racers-hint">名前を押すと成績が開きます</small></h3>
+      <button type="button" id="venue-trend-btn" class="venue-trend-btn" aria-haspopup="dialog">この場の傾向を見る（コース別の1着率）<span aria-hidden="true">›</span></button>
       <ul id="racers" class="racers" aria-labelledby="h-racers"></ul>
       <p id="scratched" class="notice notice--warn" hidden></p>
       <div id="bets-mini" class="bet-tabs bet-tabs--mini" role="group" aria-label="券種を切り替える"></div>
@@ -211,10 +212,10 @@
 
   <dialog id="racer-dlg" class="racer-dlg" aria-labelledby="rs-title">
     <div class="rs-head">
-      <h3 id="rs-title" class="rs-title"></h3>
+      <h3 id="rs-title" class="rs-title" tabindex="-1"></h3>
       <button type="button" id="rs-close" class="rs-close" aria-label="閉じる">×</button>
     </div>
-    <div id="rs-body" class="rs-body" aria-live="polite"></div>
+    <div id="rs-body" class="rs-body"></div>
     <div class="rs-foot"><button type="button" id="rs-close2" class="rs-close2">閉じる</button></div>
   </dialog>
 

@@ -599,6 +599,13 @@
   function renderRacers(r, gone) {
     const list = r.boats || [];
     $("racers").hidden = $("h-racers").hidden = list.length === 0;
+    // 場の傾向のボタン（racer.js）：場の名前を入れ、選手が無い日は隠す
+    const vb = $("venue-trend-btn");
+    if (vb) {
+      const vv = state.day && state.day.venues.find((x) => x.code === state.venue);
+      vb.hidden = list.length === 0;
+      vb.firstChild.textContent = `${vv ? vv.name : "この場"}の傾向を見る（コース別の1着率）`;
+    }
     $("racers").innerHTML = list
       .map((x, k) => {
         const n = k + 1;
