@@ -10,6 +10,7 @@
 画面にウィンドウを出さないよう pythonw.exe から起動し、子のプロセスもウィンドウなしで動かす。
 記録は data/logs/local_update.log（GitHub には送らない）。
 """
+import json
 import os
 import subprocess
 import sys
@@ -29,6 +30,9 @@ PYTHON = Path(sys.executable).with_name("python.exe")  # pythonw.exe から起�
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 PUBLISH_PATHS = ["site/data", "state"]
 TIMEOUT_SEC = 14 * 60  # 次の起動（15分後）と重ならないように
+ERR_STATE = ROOT / "data" / "official_errors.json"
+ALERT_AFTER = 3  # この回数続けてエラーになったら知らせる（2026-12-16 ユーザー指示）
+NET_ERRORS = ("requests.exceptions", "ConnectionError", "Timeout", "HTTPError", "RemoteDisconnected", "SSLError")
 
 
 def log(msg: str) -> None:
@@ -59,6 +63,72 @@ def run(cmd: list[str], timeout: int = 300) -> subprocess.CompletedProcess:
     return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
+def notify(title: str, body: str) -> None:
+    """このPCの画面の右下に通知を出す（Windows のトースト通知）。失敗しても更新は続ける。"""
+    ps = ("[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null;"
+          "$x = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02);"
+          "$t = $x.GetElementsByTagName('text');"
+          "$t.Item(0).AppendChild($x.CreateTextNode($env:BR_TITLE)) > $null;"
+          "$t.Item(1).AppendChild($x.CreateTextNode($env:BR_BODY)) > $null;"
+          "$app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe';"
+          "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show([Windows.UI.Notifications.ToastNotification]::new($x))")
+    env = {**os.environ, "BR_TITLE": title, "BR_BODY": body}
+    try:
+        subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], capture_output=True, timeout=60,
+                       env=env, creationflags=NO_WINDOW)
+    except Exception as e:  # noqa: BLE001
+        log(f"通知を出せませんでした: {e}")
+    # 「応答不可」などで右下の通知が出ないことがあるため、閉じるまで残る小さな窓も出す（待たずに次へ進む）
+    try:
+        popup = "(New-Object -ComObject WScript.Shell).Popup($env:BR_BODY, 0, $env:BR_TITLE, 48 + 4096) > $null"
+        subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", popup], env=env,
+                         creationflags=NO_WINDOW)
+    except Exception as e:  # noqa: BLE001
+        log(f"知らせの窓を出せませんでした: {e}")
+
+
+def error_kind(r: subprocess.CompletedProcess | None) -> str | None:
+    """この回の更新がエラーなら、その種類。正常なら None。r が None は時間切れ。"""
+    if r is None:
+        return "更新が時間内に終わらなかった"
+    if "アクセス制限の合図" in r.stdout:
+        return "公式サイトがアクセスを拒否した（403/429）"
+    if r.returncode != 0:
+        if any(k in r.stderr for k in NET_ERRORS):
+            return "公式サイトにつながらない、またはエラーを返した"
+        return "更新の処理でエラーが出た"
+    return None
+
+
+def track_errors(kind: str | None) -> None:
+    """続けてエラーになった回数を数え、ALERT_AFTER 回目で知らせる。正常に戻ったらそれも知らせる。"""
+    try:
+        st = json.loads(ERR_STATE.read_text(encoding="utf-8")) if ERR_STATE.exists() else {}
+    except ValueError:
+        st = {}
+    now = f"{datetime.now():%Y-%m-%d %H:%M}"
+    if kind is None:
+        if st.get("alerted"):
+            notify("ボートレース予測：更新が戻りました", f"{now} の自動更新は正常に終わりました。")
+            log("エラーが続いていた更新が戻りました")
+        st = {"count": 0, "alerted": False}
+    else:
+        st = {"count": st.get("count", 0) + 1, "alerted": st.get("alerted", False),
+              "since": st.get("since") or now, "last": now, "kind": kind}
+        if st["count"] >= ALERT_AFTER and not st["alerted"]:
+            notify("ボートレース予測：公式サイトのエラーが続いています",
+                   f"{st['count']}回続けてエラー（{st['since']}から）。最後：{kind}")
+            log(f"{st['count']}回続けてエラーのため通知しました：{kind}")
+            st["alerted"] = True
+    ERR_STATE.parent.mkdir(parents=True, exist_ok=True)
+    ERR_STATE.write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+    if local_hooks and hasattr(local_hooks, "on_error_state"):  # このPCだけの追加処理（あれば）
+        try:
+            local_hooks.on_error_state(st)
+        except Exception as e:  # noqa: BLE001
+            log(f"追加処理に失敗: {e}")
+
+
 def main() -> int:
     # 起動したことを先に残す（タスクが動いたのに止まったのか、そもそも起動しなかったのかを見分けるため。2026-12-10）
     log("開始")
@@ -66,7 +136,9 @@ def main() -> int:
         r = run([str(PYTHON), "scripts/daily_update.py"], timeout=TIMEOUT_SEC)
     except subprocess.TimeoutExpired:
         log("daily_update が時間内に終わらなかったため打ち切り")
+        track_errors(error_kind(None))
         return 1
+    track_errors(error_kind(r))
     out = " / ".join(line for line in r.stdout.splitlines() if line.strip())
     log(f"daily_update 終了コード {r.returncode}: {out}")
     if r.returncode != 0:
