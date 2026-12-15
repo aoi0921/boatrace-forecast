@@ -16,6 +16,13 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+# このPCだけの追加処理（scripts/local_hooks.py があれば使う。無ければ何もしない）
+try:
+    import local_hooks  # noqa: E402
+except ImportError:
+    local_hooks = None
+
 ROOT = Path(__file__).resolve().parents[1]
 LOG_PATH = ROOT / "data" / "logs" / "local_update.log"
 PYTHON = Path(sys.executable).with_name("python.exe")  # pythonw.exe から起動されても、子は出力を拾える python.exe で動かす
@@ -67,6 +74,8 @@ def main() -> int:
         log("エラー内容: " + (err[-1] if err else "なし"))
         return r.returncode
 
+    if local_hooks:  # このPCだけの追加処理（あれば）
+        local_hooks.before_push(log)
     run(["git", "add", "--", *PUBLISH_PATHS])
     if run(["git", "diff", "--cached", "--quiet"]).returncode == 0:
         log("公開データに変更なし")

@@ -22,6 +22,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from boatrace import config, db, growth, live, manual_input, pipeline, predict, racer_stats, reflection, tide_info, sitegen, tracking  # noqa: E402
 from boatrace.http_client import AccessRestricted  # noqa: E402
 
+# このPCだけの追加処理（scripts/local_hooks.py があれば使う。無ければ何もしない）
+try:
+    import local_hooks  # noqa: E402
+except ImportError:
+    local_hooks = None
+
 RESULT_LOOKBACK_DAYS = 14  # PCを起動しない日が続いても、起動時に14日前までの答え合わせをまとめて取り込む
 KEEP_RAW_DAYS = 7         # 作業用フォルダの生ファイルを残す日数（キャッシュを大きくしない）
 
@@ -90,6 +96,8 @@ def main() -> int:
         if not args.skip_beforeinfo:
             print(f"直前情報を更新: {live.refresh_beforeinfo(con, today, now)}レース")
             print(f"結果を取得: {live.refresh_results(con, today, now)}レース")
+            if local_hooks:  # このPCだけの追加の取得（あれば）
+                local_hooks.fetch(con, today, now)
     except AccessRestricted as e:
         # 403/429 はアクセスを控える合図。この回は取得をやめ、手元のデータだけで予測を出す
         print(f"アクセス制限の合図を受けたため取得を中止: {e}")
@@ -121,6 +129,11 @@ def main() -> int:
                 print("大村の潮を書き足し")
         except Exception as e:  # noqa: BLE001
             print(f"::warning::大村の潮の書き足しに失敗: {e}")
+        if local_hooks:  # このPCだけの追加の書き出し（あれば）
+            try:
+                local_hooks.after_build(con, today.isoformat())
+            except Exception as e:  # noqa: BLE001
+                print(f"::warning::追加の書き出しに失敗: {e}")
     sitegen.write_index(meta)
     prune_work_dir(today)
     return 0
