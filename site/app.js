@@ -606,6 +606,7 @@
       vb.hidden = list.length === 0;
       vb.firstChild.textContent = `${vv ? vv.name : "この場"}の傾向を見る（コース別の1着率）`;
     }
+    renderTide(r);
     $("racers").innerHTML = list
       .map((x, k) => {
         const n = k + 1;
@@ -618,6 +619,24 @@
           : inner) + "</li>";
       })
       .join("");
+  }
+
+  // 大村の潮（参考情報。予測には使っていない。tide_info.py が書き足す）
+  function renderTide(r) {
+    const el = $("tide-note");
+    if (!el) return;
+    const vv = state.day && state.day.venues.find((x) => x.code === state.venue);
+    const st = vv && vv.tide && r.tide && vv.tide.states.find((x) => x[0] === r.tide.s);
+    el.hidden = !st;
+    if (!st) return;
+    const pc = (a, b) => (b ? ((a / b) * 100).toFixed(1) + "%" : "—");
+    const all = vv.tide.all;
+    const diff = Math.abs(st[2] / st[1] - all[1] / all[0]) * 100;
+    el.innerHTML = `締切予定（${esc(r.t || "")}）のころの${esc(vv.name)}の潮は${esc(r.tide.s)}です（${esc(r.tide.ev)}は${esc(r.tide.at)}ごろ）。` +
+      `この潮のとき、1コース（いちばん内側）の1着率は${pc(st[2], st[1])}・2着以内率は${pc(st[3], st[1])}（直近1年${st[1]}レース）。` +
+      (diff < 5 ? `潮を問わない場合（1着率${pc(all[1], all[0])}）と大きな差はありません。`
+        : `潮を問わない場合の1着率${pc(all[1], all[0])}より${diff.toFixed(1)}ポイント${st[2] / st[1] > all[1] / all[0] ? "高め" : "低め"}です。`) +
+      `<small>予測には使っていない参考の数字です。潮は目安です（出典：気象庁（佐世保の推算潮位）をもとに計算）。</small>`;
   }
 
   // 組み合わせの読み上げ文（i は券種の並びでの位置）

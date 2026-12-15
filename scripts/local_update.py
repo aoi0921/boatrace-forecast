@@ -81,9 +81,31 @@ def main() -> int:
     return p.returncode
 
 
+LOCK = Path(__file__).resolve().parents[1] / "data" / "local_update.lock"
+LOCK_STALE_SEC = 25 * 60  # 実行の上限（20分）より長く残っている印は、途中で止まった残りとみなす
+
+
+def _take_lock() -> bool:
+    """二重起動を防ぐ。予定を2つのタスクに分けて登録しているため（2026-12-13）。取れたら True。"""
+    try:
+        if LOCK.exists() and datetime.now().timestamp() - LOCK.stat().st_mtime > LOCK_STALE_SEC:
+            LOCK.unlink()
+        fd = os.open(LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.write(fd, str(os.getpid()).encode())
+        os.close(fd)
+        return True
+    except FileExistsError:
+        return False
+
+
 if __name__ == "__main__":
+    if not _take_lock():
+        log("前の更新がまだ動いているため、今回は見送り")
+        sys.exit(0)
     try:
         sys.exit(main())
     except Exception as e:  # noqa: BLE001  pythonw では画面に出ないため、思わぬ失敗も記録に残す
         log(f"思わぬエラーで中断: {type(e).__name__}: {e}")
         sys.exit(1)
+    finally:
+        LOCK.unlink(missing_ok=True)

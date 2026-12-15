@@ -19,7 +19,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from boatrace import config, db, growth, live, manual_input, pipeline, predict, racer_stats, reflection, sitegen, tracking  # noqa: E402
+from boatrace import config, db, growth, live, manual_input, pipeline, predict, racer_stats, reflection, tide_info, sitegen, tracking  # noqa: E402
 from boatrace.http_client import AccessRestricted  # noqa: E402
 
 RESULT_LOOKBACK_DAYS = 14  # PCを起動しない日が続いても、起動時に14日前までの答え合わせをまとめて取り込む
@@ -115,6 +115,12 @@ def main() -> int:
                 print("選手の成績を書き出し")
         except Exception as e:  # noqa: BLE001
             print(f"::warning::選手の成績の書き出しに失敗: {e}")
+        # 大村の潮（参考情報。予測には使わない。気象庁の推算潮位から計算）
+        try:
+            if tide_info.attach(con, today.isoformat()):
+                print("大村の潮を書き足し")
+        except Exception as e:  # noqa: BLE001
+            print(f"::warning::大村の潮の書き足しに失敗: {e}")
     sitegen.write_index(meta)
     prune_work_dir(today)
     return 0

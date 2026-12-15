@@ -654,3 +654,8 @@ main { padding-bottom: 72px; }
 .rs-last--all { display: grid; grid-template-columns: repeat(10, 22px); gap: 3px; }
 .rs-last--all li { min-width: 22px; height: 22px; font-size: .8125rem; border-radius: 5px; }
 .rs-last--all li:not(.rs-1):not(.rs-2):not(.rs-x) { border-color: transparent; background: var(--bar-track); }
+
+/* 大村の潮（参考。予測の材料と見えないよう、枠を付けず控えめに） */
+.tide-note { margin: 12px 0 0; font-size: .875rem; line-height: 1.6; color: var(--text); }
+.tide-note small { display: block; margin-top: 4px; color: var(--muted); font-size: .75rem; }
+.rs-table th .rs-tag { margin-left: 6px; font-size: .75rem; font-weight: 400; color: var(--muted); }

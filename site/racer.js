@@ -115,6 +115,7 @@
     html += `<h4 class="rs-h">級別×コースの1着率<small>級別：A1がいちばん上、B2がいちばん下</small></h4>` + kTable(v.k, `${venue}の級別×コースの1着率`, marks) +
       `<p class="rs-note">色が濃いほど1着率が高い。枠の数字＝このレースの号艇（その級の選手が号艇と同じコースに入った場合）、★＝いちばん高い欄。` +
       `—＝出走が${MIN_K}走未満で、割合を出していない欄。</p>`;
+    html += tideBlock(race);
     const n1 = best(N.k, false), n2 = best(N.k, true);
     html += `<details class="rs-more"><summary>全国の級別×コースの1着率を見る</summary>` +
       `<p class="rs-line">全国でいちばん高いのは${n1.c}級の${n1.i}コース（${Math.round(n1.r * 100)}%）、1コース以外では${n2.c}級の${n2.i}コース（${Math.round(n2.r * 100)}%）。</p>` +
@@ -122,6 +123,22 @@
     html += `<p class="rs-note">期間：${ymd(d.from)}〜${ymd(d.to)}。このサイトが過去の結果から数えた数字です（公式の「勝率」とは別）。` +
       `級別はそのレースの番組表のもの、コースは実際に入ったコースです。</p>`;
     return html;
+  }
+
+  // 潮の状態別の1コースの成績（大村だけ。tide_info.py が日のデータに書き足す）
+  function tideBlock(race) {
+    const { state, esc } = A();
+    const vv = state.day.venues.find((x) => x.code === state.venue);
+    const t = vv && vv.tide;
+    if (!t) return "";
+    const now = race && race.tide ? race.tide.s : "";
+    return `<h4 class="rs-h">潮の状態別の1コースの成績<small>締切予定のころの潮で分けた</small></h4><table class="rs-table"><caption class="sr-only">潮の状態別の1コースの1着率と2着以内率</caption>` +
+      `<thead><tr><th scope="col">潮</th><th scope="col">レース数</th><th scope="col">1着率</th><th scope="col">2着以内率</th></tr></thead><tbody>` +
+      t.states.map(([s, n, w, t2]) => `<tr${s === now ? ' class="rs-mine"' : ""}><th scope="row">${esc(s)}${s === now ? '<span class="rs-tag">このレース<span class="sr-only">の締切のころの潮</span></span>' : ""}</th>` +
+        `<td>${n}</td><td>${rate(w, n)}</td><td>${rate(t2, n)}</td></tr>`).join("") +
+      `<tr><th scope="row">潮を問わず</th><td>${t.all[0]}</td><td>${rate(t.all[1], t.all[0])}</td><td>${rate(t.all[2], t.all[0])}</td></tr></tbody></table>` +
+      `<p class="rs-note">満潮付近・干潮付近＝満潮・干潮の前後1時間半。上げ潮＝満ちていく途中、下げ潮＝引いていく途中。期間：${ymd(t.from)}〜${ymd(t.to)}。予測には使っていない参考の数字です。` +
+      `潮は気象庁の佐世保の推算潮位をもとに、大村は佐世保より30分遅れとして計算した目安です（出典：気象庁）。</p>`;
   }
 
   function body(d, x, boatNo, venue) {
