@@ -14,13 +14,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from boatrace import config, growth  # noqa: E402
 
 FILES = ("win.txt", "top2.txt", "meta.json", "ana_valid.json")
-OPTIONAL = ("rank_calib.json",)  # 無くても差し替えはできる（予想AIの「過去1年の実績」）
+# 無くても差し替えはできるもの。候補に無ければ本番からも消す（別のモデルの値が残らないように）
+#   rank_calib.json … 予想AIの「過去1年の実績」
+#   stage2.txt / stage3.txt … 方式 "stage"（段階型）の2着・3着のモデル。方式 "win"/"top2" の候補には無い
+OPTIONAL = ("rank_calib.json", "stage2.txt", "stage3.txt")
 
 
 def main() -> int:
     cand = config.MODEL_DIR / "candidate"
     if not all((cand / f).exists() for f in FILES):
         print("候補がありません（先に scripts/retrain.py を実行）")
+        return 1
+    if json.loads((cand / "meta.json").read_text(encoding="utf-8"))["method"] == "stage" and not all(
+            (cand / f).exists() for f in ("stage2.txt", "stage3.txt")):
+        print("候補の方式が stage なのに stage2.txt・stage3.txt がありません（差し替えを中止）")
         return 1
     cur = json.loads((config.MODEL_DIR / "meta.json").read_text(encoding="utf-8"))
     archive = config.MODEL_DIR / "archive" / cur["train_range"][1]

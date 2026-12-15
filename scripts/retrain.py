@@ -27,9 +27,9 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from boatrace import adjust, calib, combos, config, features, growth, predict  # noqa: E402
+from boatrace import adjust, calib, combos, config, features, growth, predict, stage  # noqa: E402
 from eval_ana import N_ANA, ROUGH_LINE  # noqa: E402
-from train_model import (GAMMA_GRID, all_probs, evaluate, fit, keep_full_races,  # noqa: E402
+from train_model import (GAMMA_GRID, PARAMS, all_probs, evaluate, fit, keep_full_races,  # noqa: E402
                          payouts, pick_threshold_by_share, recommend_stats, to_matrix)
 
 TRAIN_DAYS = 365 * 2   # 学習に使う期間（今のモデルと同じ2年）
@@ -42,6 +42,10 @@ LABELS = {bt: labs for bt, (_, labs) in combos.BET_TYPES.items()}
 # 確率の後からの補正（予想AI 段階3。2026-12-09 ユーザー決定で採用）。C1b＝2連複の確率の鋭さだけ。
 # 他の案（1着確率の鋭さ・場ごとの1コース・4〜6コース）は検証で目安を満たさなかった（docs/experiments.md）
 ADJUST_PARTS = ("c1b",)
+# 2連複の作り方の候補。学習期間の最後の半年で、2連複の対数損失（補正の前）が最も小さいものを選ぶ。
+# "stage"＝段階型（2着・3着を直接学ぶ。2026-12-15 実験2で採用候補。src/boatrace/stage.py）
+PAIR_METHODS = ("win", "top2", "stage")
+ROUGH_SHARE = 0.064  # 「荒れそう」の割合の目安（2026-12-09 に55%を決めたときの割合。しきい値の案を出すためだけ）
 
 
 def last_complete_day(con) -> date:
@@ -52,20 +56,47 @@ def last_complete_day(con) -> date:
     return date.fromisoformat(row[0])
 
 
-def fit_adjust(df: pd.DataFrame, m_win, m_top2, method: str, g2: float, g3: float) -> dict:
+def fit_adjust(df: pd.DataFrame, m_win, m_top2, method: str, g2: float, g3: float, stage_models=None) -> dict:
     """補正の値を、学習期間の最後の半年（その半年を除いて学習したモデルにとっては学習外）で決める。
     失敗しても学び直しは止めず、補正なしで続ける。"""
     try:
         pw = m_win.predict(df[features.FEATURES]).reshape(-1, 6)
-        pair = all_probs(df, m_win, m_top2, method, g2, g3)["nirenpuku"]
+        pair = all_probs(df, m_win, m_top2, method, g2, g3, stage_models=stage_models)["nirenpuku"]
         return adjust.fit(df, pw, pair, (g2, g3), parts=ADJUST_PARTS)
     except Exception as e:  # noqa: BLE001
         print(f"  補正の当てはめに失敗（補正なしで続けます）: {e}", flush=True)
         return {}
 
 
-def build_settings(con, df: pd.DataFrame, start: date, end: date) -> dict:
-    """start〜end で学習する。設定（本数・方式・γ・しきい値）は最後の半年で決め、全期間で学習し直す。"""
+def rough_info(probs: dict) -> dict:
+    """「荒れそう」（本命が2着以内に入る確率が低いレース）の割合と、割合が ROUGH_SHARE になる線（案を出すため）。"""
+    tri, pair = probs["sanrentan"], probs["nirenpuku"]
+    win_p = np.zeros((len(tri), 6))
+    for k, (i, _, _) in enumerate(combos.PERMS):
+        win_p[:, i] += tri[:, k]
+    fav = win_p.argmax(1)
+    top2_p = np.zeros((len(pair), 6))
+    for k, (i, j) in enumerate(combos.PAIRS):
+        top2_p[:, i] += pair[:, k]
+        top2_p[:, j] += pair[:, k]
+    fp = top2_p[np.arange(len(fav)), fav]
+    return {"share_at_current": float((fp < ROUGH_LINE).mean()), "current_line": ROUGH_LINE,
+            "line_for_share": round(float(np.quantile(fp, ROUGH_SHARE)), 3), "target_share": ROUGH_SHARE}
+
+
+def fit_stage(inner_tr, inner_va):
+    """段階型の2着・3着モデル：本数は学習期間の最後の半年で決め（早めの打ち切り）、全期間で学習し直す。"""
+    inner, full, iters = {}, {}, {}
+    for k in stage.STAGES:
+        m = stage.fit(inner_tr, features.FEATURES, features.CATEGORICAL, PARAMS, k, valid=inner_va)
+        inner[f"stage{k}"], iters[f"stage{k}"] = m, m.best_iteration
+        print(f"  段階型 stage{k}: 本数={m.best_iteration}", flush=True)
+    return inner, iters
+
+
+def build_settings(con, df: pd.DataFrame, start: date, end: date, methods=PAIR_METHODS) -> dict:
+    """start〜end で学習する。設定（本数・方式・γ・しきい値）は最後の半年で決め、全期間で学習し直す。
+    methods＝2連複の作り方の候補（比べるために1つに絞ることもできる）。"""
     d = df["race_date"]
     inner_start = end - timedelta(days=INNER_DAYS - 1)
     train = df[(d >= start.isoformat()) & (d <= end.isoformat())]
@@ -76,28 +107,38 @@ def build_settings(con, df: pd.DataFrame, start: date, end: date) -> dict:
     ids = to_matrix(inner_va, "race_id")[:, 0]
     pays = {bt: payouts(con, inner_start.isoformat(), end.isoformat(), name) for bt, (name, _) in combos.BET_TYPES.items()}
 
-    pair_ll = {m: evaluate(ids, all_probs(inner_va, m_win_i, m_top2_i, m, 1, 1)["nirenpuku"],
-                           pays["nirenpuku"], LABELS["nirenpuku"])["logloss"] for m in ("win", "top2")}
+    st_i, st_iters = fit_stage(inner_tr, inner_va) if "stage" in methods else ({}, {})
+    pair_ll = {m: evaluate(ids, all_probs(inner_va, m_win_i, m_top2_i, m, 1, 1, stage_models=st_i)["nirenpuku"],
+                           pays["nirenpuku"], LABELS["nirenpuku"])["logloss"] for m in methods}
     method = min(pair_ll, key=pair_ll.get)
+    print(f"  2連複の作り方の比較（補正前の対数損失）: {pair_ll} → {method}", flush=True)
     pw = m_win_i.predict(inner_va[features.FEATURES]).reshape(-1, 6)
     gamma_ll = {(g2, g3): evaluate(ids, combos.trifecta_from_win(pw, g2, g3), pays["sanrentan"],
                                    LABELS["sanrentan"])["logloss"]
                 for g2 in GAMMA_GRID for g3 in GAMMA_GRID}
     g2, g3 = min(gamma_ll, key=gamma_ll.get)
-    adj = fit_adjust(inner_va, m_win_i, m_top2_i, method, g2, g3)
+    adj = fit_adjust(inner_va, m_win_i, m_top2_i, method, g2, g3, stage_models=st_i)
     # 推奨のしきい値は、補正後の確率で決める
-    probs = all_probs(inner_va, m_win_i, m_top2_i, method, g2, g3, adjust_params=adj)
+    probs = all_probs(inner_va, m_win_i, m_top2_i, method, g2, g3, adjust_params=adj, stage_models=st_i)
     ev = {bt: evaluate(ids, probs[bt], pays[bt], LABELS[bt]) for bt in LABELS}
     th = {bt: pick_threshold_by_share(ev[bt]["_maxp"], RECOMMEND_SHARE) for bt in LABELS}
 
     iters = {"win": m_win_i.best_iteration, "top2": m_top2_i.best_iteration}
     m_win = fit(train, "y_win", rounds=iters["win"])
     m_top2 = fit(train, "y_top2", rounds=iters["top2"])
+    st_full = {}
+    if method == "stage":  # 段階型を選んだときだけ、全期間で学習し直す
+        iters.update(st_iters)
+        st_full = {n: stage.fit(train, features.FEATURES, features.CATEGORICAL, PARAMS, int(n[-1]), rounds=st_iters[n])
+                   for n in st_iters}
+    rough = rough_info(probs)
+    print(f"  荒れそう（設定の半年）: {rough}", flush=True)
     print(f"  学習 {start}〜{end}（{len(train) // 6:,}レース） 本数={iters} 方式={method} γ=({g2},{g3}) しきい値={th}",
           flush=True)
     print(f"  補正 {adj}", flush=True)
-    return {"win": m_win, "top2": m_top2, "method": method, "gamma": [g2, g3], "threshold": th, "adjust": adj,
-            "iterations": iters, "train_range": [start.isoformat(), end.isoformat()]}
+    return {"win": m_win, "top2": m_top2, **st_full, "method": method, "gamma": [g2, g3], "threshold": th,
+            "adjust": adj, "iterations": iters, "train_range": [start.isoformat(), end.isoformat()],
+            "pair_logloss_inner": pair_ll, "rough": rough}
 
 
 def score(con, test: pd.DataFrame, boosters: dict, method: str, gamma: list, th: dict, start: date, end: date,
@@ -105,7 +146,8 @@ def score(con, test: pd.DataFrame, boosters: dict, method: str, gamma: list, th:
     """検証期間での成績（全レース・推奨レース・穴の候補）。feats＝そのモデルが学習した特徴量の一覧。
     adjust_params＝そのモデルの確率の補正（無ければ補正なし）。"""
     ids = to_matrix(test, "race_id")[:, 0]
-    probs = all_probs(test, boosters["win"], boosters["top2"], method, *gamma, feats=feats, adjust_params=adjust_params)
+    probs = all_probs(test, boosters["win"], boosters["top2"], method, *gamma, feats=feats, adjust_params=adjust_params,
+                      stage_models=boosters)
     pays = {bt: payouts(con, start.isoformat(), end.isoformat(), name) for bt, (name, _) in combos.BET_TYPES.items()}
     ev = {bt: evaluate(ids, probs[bt], pays[bt], LABELS[bt]) for bt in LABELS}
     rec = {bt: recommend_stats(ev[bt], th[bt]) for bt in LABELS}
@@ -145,6 +187,30 @@ def ana_stats(ids, probs: dict, pays: dict, start: date, end: date) -> dict:
                 "races": n, "nofav": nofav / n if n else None, "ana_hit": hit / n if n else None,
                 "ana_roi": ret / (n * N_ANA * 100) if n else None}
     return out
+
+
+def write_candidate(A: dict, B: dict, sA: dict, v_start: date, T: date, out_dir: Path = CANDIDATE_DIR) -> None:
+    """候補を保存する（本番は書き換えない）。方式 "stage" なら段階型の2着・3着のモデル（stage2.txt・stage3.txt）も。"""
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True)
+    for name in ("win", "top2") + (predict.STAGE_FILES if B["method"] == "stage" else ()):
+        (out_dir / f"{name}.txt").write_text(B[name].model_to_string(), encoding="utf-8")
+    strip = lambda e: {k: v for k, v in e.items() if not k.startswith("_")}  # noqa: E731
+    meta = {
+        "method": B["method"], "gamma": B["gamma"], "features": features.FEATURES, "adjust": B["adjust"],
+        "train_range": B["train_range"], "valid_range": [v_start.isoformat(), T.isoformat()],
+        "valid_model_train_range": A["train_range"], "iterations": B["iterations"],
+        "created_at": datetime.now().isoformat(timespec="minutes"),
+        # 2連複の作り方の比較（B の最後の半年、補正前の対数損失）と「荒れそう」の割合・線の案（同じ半年）
+        "pair_logloss_inner": B.get("pair_logloss_inner"), "rough_inner": B.get("rough"),
+        # 検証の数字は A（直近1年を除いて学習したモデル）のもの。しきい値は B 自身の最後の半年で決めたもの
+        "bet_types": {bt: {"threshold": B["threshold"][bt], "valid": strip(sA["ev"][bt]),
+                           "recommended_valid": sA["rec"][bt]} for bt in LABELS},
+    }
+    (out_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out_dir / "ana_valid.json").write_text(json.dumps(sA["ana"], ensure_ascii=False, indent=1), encoding="utf-8")
+    (out_dir / "rank_calib.json").write_text(json.dumps(sA["calib"], ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def table(title: str, s: dict) -> list[str]:
@@ -196,25 +262,7 @@ def main() -> int:
             checks[f"{combos.BET_TYPES[bt][0]}の対数損失が今のモデル以下"] = sA["ev"][bt]["logloss"] <= sC["ev"][bt]["logloss"] + 1e-4
     ok = all(checks.values())
 
-    # 候補を保存（本番は書き換えない）
-    if CANDIDATE_DIR.exists():
-        shutil.rmtree(CANDIDATE_DIR)
-    CANDIDATE_DIR.mkdir(parents=True)
-    (CANDIDATE_DIR / "win.txt").write_text(B["win"].model_to_string(), encoding="utf-8")
-    (CANDIDATE_DIR / "top2.txt").write_text(B["top2"].model_to_string(), encoding="utf-8")
-    strip = lambda e: {k: v for k, v in e.items() if not k.startswith("_")}  # noqa: E731
-    meta = {
-        "method": B["method"], "gamma": B["gamma"], "features": features.FEATURES, "adjust": B["adjust"],
-        "train_range": B["train_range"], "valid_range": [v_start.isoformat(), T.isoformat()],
-        "valid_model_train_range": A["train_range"], "iterations": B["iterations"],
-        "created_at": datetime.now().isoformat(timespec="minutes"),
-        # 検証の数字は A（直近1年を除いて学習したモデル）のもの。しきい値は B 自身の最後の半年で決めたもの
-        "bet_types": {bt: {"threshold": B["threshold"][bt], "valid": strip(sA["ev"][bt]),
-                           "recommended_valid": sA["rec"][bt]} for bt in LABELS},
-    }
-    (CANDIDATE_DIR / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-    (CANDIDATE_DIR / "ana_valid.json").write_text(json.dumps(sA["ana"], ensure_ascii=False, indent=1), encoding="utf-8")
-    (CANDIDATE_DIR / "rank_calib.json").write_text(json.dumps(sA["calib"], ensure_ascii=False, indent=1), encoding="utf-8")
+    write_candidate(A, B, sA, v_start, T)
 
     lines = [f"# 学び直しの結果（{datetime.now():%Y-%m-%d %H:%M}）", "",
              f"- 最新の日 T = {T}。検証は {v_start}〜{T}（直近1年、ランダム分割なし）",
