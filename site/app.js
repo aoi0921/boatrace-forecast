@@ -104,6 +104,46 @@
     el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block });
   }
 
+  // ---- 並べ替え（CLAUDE.md「並べ替え」。選んだ並べ方は端末に覚えておく） ----
+  const SORTS = {
+    race: { key: "boat.sort.race", def: "no", opts: [["no", "番号順"], ["rec", "推奨を先に"], ["firm", "1位の確率順"]] },
+    combo: { key: null, def: "p", opts: [["p", "予測の高い順"], ["boat", "艇番の順"]] },
+  };
+  const memo = {}; // 覚えない並べ方（組み合わせ）はページを開いている間だけ持つ
+  const sortOf = (k) => {
+    if (!SORTS[k].key) return memo[k] || SORTS[k].def;
+    try { const v = localStorage.getItem(SORTS[k].key); return SORTS[k].opts.some((o) => o[0] === v) ? v : SORTS[k].def; }
+    catch (e) { return SORTS[k].def; }
+  };
+  function renderSortRow(id, k, onChange) {
+    const box = document.getElementById(id);
+    if (!box) return;
+    const cur = sortOf(k);
+    if (!box.dataset.ready) {
+      box.innerHTML = '<span class="sort-label" aria-hidden="true">並べ方</span>' + SORTS[k].opts
+        .map(([v, t]) => `<button type="button" data-sort="${v}"><span class="check" aria-hidden="true">✓</span>${t}</button>`).join("");
+      box.addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-sort]");
+        if (!b) return;
+        if (!SORTS[k].key) memo[k] = b.dataset.sort;
+        else try { localStorage.setItem(SORTS[k].key, b.dataset.sort); } catch (err) { /* 覚えられなくても並べ替えはする */ }
+        onChange();
+        b.focus();
+      });
+      box.dataset.ready = "1";
+    }
+    box.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.sort === cur)));
+  }
+  // 選んだ並べ方を読み上げ欄で知らせる
+  function sayed(t) { const el = $("sort-live"); if (el) { el.textContent = ""; setTimeout(() => { el.textContent = t; }, 50); } }
+  // レースのボタンの並び。硬い順＝予測1位の組の確率が高い順（選んでいる券種で）
+  function sortedRaces(list) {
+    const how = sortOf("race");
+    if (how === "no") return list;
+    const top = (r) => { try { return rankedRows(r)[0].p; } catch (e) { return 0; } };
+    return [...list].sort((a, b) => how === "rec" ? (isRec(b) - isRec(a)) || (a.no - b.no) : top(b) - top(a));
+  }
+
   const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
   // ---- 答え合わせ（1レース・選んだ券種） ----
@@ -463,7 +503,10 @@
     }
     let closedAny = false;
     let roughAny = false;
-    for (const r of v.races) {
+    renderSortRow("race-sort", "race", () => { renderRaces(); sayed(`レースを${SORTS.race.opts.find((o) => o[0] === sortOf("race"))[1]}に並べました`); });
+    const recBtn = $("race-sort").querySelector('[data-sort="rec"]');
+    if (recBtn) recBtn.disabled = !v.races.some(isRec);
+    for (const r of sortedRaces(v.races)) {
       const rec = isRec(r);
       const hit = isHit(r);
       const b = document.createElement("button");
@@ -574,25 +617,37 @@
     let cum = 0;
     // 上位10通りの下に見出し付きの区切りを入れ、11位以下は控えめに表示する（全通りは出したまま）
     const divider = `<li class="divider" aria-hidden="true">ここから11位以下（予測確率が低い組み合わせ）</li>`;
-    $("ranking").innerHTML = rows
-      .map((x, i) => {
+    // 艇番の順でも、順位の数字は予測の順位のまま。累計と区切りは予測の高い順のときだけ
+    renderSortRow("combo-sort", "combo", () => { renderResult(); sayed(sortOf("combo") === "boat" ? "艇番の順に並べました" : "予測の高い順に並べました"); });
+    const byBoat = sortOf("combo") === "boat";
+    const rankOf = new Map(rows.map((x, k) => [x.i, k]));
+    const shown = byBoat ? [...rows].sort((a, b) => a.i - b.i) : rows;
+    document.querySelector(".ranking-head").classList.toggle("no-cum", byBoat);
+    document.querySelector(".ranking-head span").textContent = byBoat ? "予測順位" : "順位";
+    $("combo-sort-note").hidden = !byBoat;
+    $("ranking").classList.toggle("no-cum", byBoat);
+    $("ranking").innerHTML = shown
+      .map((x) => {
+        const i = rankOf.get(x.i);
         cum += x.p;
         const win = winSet.has(x.i);
         const cls = [i >= 10 ? "low" : "", win ? "hit" : ""].filter(Boolean).join(" ");
         const bar = `<span class="bar" aria-hidden="true"><span style="width:${Math.min(x.p / scale, 1) * 100}%"></span></span>`;
-        return `${i === 10 ? divider : ""}<li${cls ? ` class="${cls}"` : ""}>${win ? '<span class="hit-tag">正解</span>' : ""}
+        return `${i === 10 && !byBoat ? divider : ""}<li data-i="${x.i}"${cls ? ` class="${cls}"` : ""}>${win ? '<span class="hit-tag">正解</span>' : ""}
           <span class="rank">${i + 1}<span class="sr-only">位</span></span>
           <span class="pair">${x.boats.map(boat).join(sepHtml)}</span>
           ${bar}
           <span class="pct">${pctCell(x.p)}</span>
-          <span class="cum"><span class="sr-only">ここまでの合計 </span>${pct(Math.min(cum, 1))}</span>
+          <span class="cum">${byBoat ? "" : `<span class="sr-only">ここまでの合計 </span>${pct(Math.min(cum, 1))}`}</span>
         </li>`;
       })
       .join("");
     $("to-top").hidden = rows.length <= 15;
     $("hint").textContent =
       `${bet.hint} ％＝その組み合わせになる予測確率（${rows.length}通りで100%）。` +
-      "累計＝1位からその組まで全部選んだときに当たる予測確率。";
+      (byBoat ? "" : "累計＝1位からその組まで全部選んだときに当たる予測確率。");
+    // レースを表示したことを知らせる（ほかの部品が表示に合わせて動けるように）
+    document.dispatchEvent(new CustomEvent("race:shown", { detail: { date: state.date, venue: state.venue, race: state.race, bet: state.bet } }));
   }
 
   // 出走選手（番組表の選手名と級別）。データに無い古い日は出さない

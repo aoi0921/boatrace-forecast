@@ -659,3 +659,18 @@ main { padding-bottom: 72px; }
 .tide-note { margin: 12px 0 0; font-size: .875rem; line-height: 1.6; color: var(--text); }
 .tide-note small { display: block; margin-top: 4px; color: var(--muted); font-size: .75rem; }
 .rs-table th .rs-tag { margin-left: 6px; font-size: .75rem; font-weight: 400; color: var(--muted); }
+
+/* 並べ替え（レースのボタン・組み合わせの一覧） */
+.sort-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; font-size: .875rem; }
+.sort-label { color: var(--muted); }
+.sort-row button { min-height: 40px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.sort-row button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.sort-row .check { display: none; margin-right: 4px; }
+.sort-row button[aria-pressed="true"] .check { display: inline; }
+.sort-row button:disabled { opacity: .5; cursor: default; }
+.sort-note { margin: -4px 0 12px; font-size: .875rem; font-weight: 600; }
+.ranking-head.no-cum span:last-child { visibility: hidden; }
+#race-sort, #combo-sort { display: grid; grid-template-columns: repeat(var(--n), 1fr); }
+#race-sort { --n: 3; } #combo-sort { --n: 2; }
+#race-sort .sort-label, #combo-sort .sort-label { grid-column: 1 / -1; }
+#race-sort button, #combo-sort button { padding: 4px; }
