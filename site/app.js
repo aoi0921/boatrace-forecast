@@ -600,6 +600,7 @@
     const winSet = new Set(o ? o.win : []);
     renderOutcome(r, o, rows);
     renderAna(r, o);
+    if (window.BoatTenkai) window.BoatTenkai.render(r, v, state.date); // 1着の艇ごとの展開（tenkai.js）
     if (window.BoatAI) window.BoatAI.renderTake(r, o); // 推奨レースの「AIの所感」（ai.js）
     const backOk = state.fromList && (state.backTo === "rec" ? state.recOpen : state.rvKind);
     $("back-list-wrap").hidden = !backOk;
@@ -991,7 +992,7 @@
 
   // 予想AI（ai.js）に渡す部品。予想AIはこの状態と表示の部品だけを使い、データは書き換えない
   window.BoatApp = {
-    state, BETS, pct, esc, anaOf, roughLine, outcomeOf, isRec, isClosed,
+    state, BETS, pct, esc, boat, anaOf, roughLine, outcomeOf, isRec, isClosed,
     goRace(code, no) { selectVenue(code); selectRace(no, false); },
   };
 

@@ -656,6 +656,38 @@ main { padding-bottom: 72px; }
 .rs-last--all li:not(.rs-1):not(.rs-2):not(.rs-x) { border-color: transparent; background: var(--bar-track); }
 
 /* 大村の潮（参考。予測の材料と見えないよう、枠を付けず控えめに） */
+.tenkai { margin: 16px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.tenkai[hidden] { display: none; }
+.tenkai h3 { margin: 0 0 4px; font-size: .9375rem; }
+.tk-lead { margin: 0 0 8px; font-size: .8125rem; color: var(--muted); }
+.tk-boats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.tk-boats button { display: grid; justify-items: center; gap: 4px; min-height: 64px; padding: 8px 0 4px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: .875rem; font-variant-numeric: tabular-nums; cursor: pointer; }
+.tk-boats button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); font-weight: 600; }
+.tk-boats button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.tk-boats button:disabled { opacity: .5; cursor: default; }
+.tk-body .tk-actual { margin-top: 12px; font-weight: 600; }
+.tk-body h4 { margin: 16px 0 4px; font-size: .875rem; }
+.tk-body p { margin: 0; font-size: .875rem; line-height: 1.6; }
+.tk-body .tk-sub { margin-top: 4px; font-size: .75rem; color: var(--muted); }
+.tk-body ul, .tk-body ol { list-style: none; margin: 0; padding: 0; }
+.tk-body li { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: .875rem; }
+.tk-body .boat { width: 26px; height: 26px; flex: none; }
+.tk-body .bar { flex: 1; }
+.tk-ways .tk-num { min-width: 2.5em; }
+.tk-orders .tk-num { margin-left: 4px; text-align: left; }
+.tk-num { min-width: 3.5em; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tk-tech { flex: none; width: 5em; }
+.tk-ways li { flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-height: 0; padding: 4px 0; }
+.tk-follow { flex: 1 0 100%; color: var(--muted); font-size: .8125rem; }
+@media (min-width: 600px) { .tk-follow { flex: 1; } }
+.tk-more { margin-top: 8px; border-top: 1px solid var(--line); }
+.tk-more > summary { display: flex; align-items: center; min-height: 44px; font-size: .875rem; color: var(--accent); cursor: pointer; }
+.tk-more > summary::after { content: "▾"; margin-left: 8px; }
+.tk-more[open] > summary::after { content: "▴"; }
+.tk-more > summary:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.tk-orders li.hit { box-shadow: inset 0 0 0 2px var(--hit); background: var(--hit-soft); border-radius: 8px; padding-inline: 8px; }
+.tk-orders .hit-tag { position: static; }
 .tide-note { margin: 12px 0 0; font-size: .875rem; line-height: 1.6; color: var(--text); }
 .tide-note small { display: block; margin-top: 4px; color: var(--muted); font-size: .75rem; }
 .rs-table th .rs-tag { margin-left: 6px; font-size: .75rem; font-weight: 400; color: var(--muted); }
