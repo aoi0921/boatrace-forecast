@@ -1,0 +1,171 @@
+{
+  "method": "stage",
+  "gamma": [
+    0.7,
+    0.5
+  ],
+  "features": [
+    "venue_code",
+    "race_no",
+    "distance_m",
+    "meet_day",
+    "is_final_day",
+    "grade",
+    "race_type",
+    "bi_weather",
+    "bi_wind_dir",
+    "bi_wind_speed_m",
+    "bi_wave_cm",
+    "bi_air_temp_c",
+    "bi_water_temp_c",
+    "boat_no",
+    "course",
+    "class_rank",
+    "age",
+    "weight_kg",
+    "nat_win_rate",
+    "nat_2rate",
+    "loc_win_rate",
+    "loc_2rate",
+    "motor_2rate",
+    "boat_2rate",
+    "exhibition_time",
+    "bi_tilt",
+    "bi_exhibit_st",
+    "bi_adjust_weight",
+    "has_propeller",
+    "has_parts",
+    "p_win_rate",
+    "p_top2_rate",
+    "p_avg_st",
+    "p_starts",
+    "pc_starts",
+    "pc_top2_rate",
+    "pc_avg_st",
+    "pc_firsts_rate",
+    "ex_time_rank",
+    "ex_time_diff",
+    "nat_rate_rank",
+    "nat_rate_gap",
+    "motor_rank",
+    "st_rank",
+    "p_win_rank",
+    "pc_top2_rank",
+    "f30_starts",
+    "f30_win_rate",
+    "f30_top2_rate",
+    "f30_avg_rank",
+    "f30_avg_st",
+    "f10_top2_rate",
+    "f10_avg_rank",
+    "meet_starts",
+    "meet_avg_rank",
+    "meet_top2_rate",
+    "fc180_starts",
+    "fc180_top2_rate",
+    "f180_flying",
+    "m30_starts",
+    "m30_top2_rate",
+    "f30_top2_rank",
+    "f10_top2_rank",
+    "f30_avg_st_rank",
+    "meet_avg_rank_rank",
+    "fc180_top2_rank",
+    "m30_top2_rank"
+  ],
+  "adjust": {
+    "c1": {
+      "a": 1.0,
+      "b": 1.04
+    }
+  },
+  "train_range": [
+    "2024-12-15",
+    "2026-12-14"
+  ],
+  "valid_range": [
+    "2025-12-15",
+    "2026-12-14"
+  ],
+  "valid_model_train_range": [
+    "2023-12-16",
+    "2025-12-14"
+  ],
+  "iterations": {
+    "win": 128,
+    "top2": 141,
+    "stage2": 190,
+    "stage3": 135
+  },
+  "created_at": "2026-12-15T23:48",
+  "pair_logloss_inner": {
+    "win": 2.026777129950339,
+    "top2": 2.048152675898584,
+    "stage": 1.9734224140186878
+  },
+  "rough_inner": {
+    "share_at_current": 0.057580690826727066,
+    "current_line": 0.55,
+    "line_for_share": 0.557,
+    "target_share": 0.064
+  },
+  "bet_types": {
+    "nirenpuku": {
+      "threshold": 0.437,
+      "valid": {
+        "n": 56299,
+        "logloss": 1.9750303611988962,
+        "top1": 0.3276079504076449,
+        "top3": 0.6666193005204355,
+        "top5": 0.8150588820405336,
+        "top10": 0.9616334215527806,
+        "top20": 1.0,
+        "baseline": 0.24689603722979095
+      },
+      "recommended_valid": {
+        "races": 8354,
+        "share": 0.14838629460558803,
+        "hit_rate": 0.4899449365573378,
+        "roi": 0.8545367488628202
+      }
+    },
+    "sanrenpuku": {
+      "threshold": 0.331,
+      "valid": {
+        "n": 56243,
+        "logloss": 2.308654567967455,
+        "top1": 0.25692086126273495,
+        "top3": 0.5476770442543961,
+        "top5": 0.7088348772291663,
+        "top10": 0.905446011059154,
+        "top20": 1.0,
+        "baseline": 0.1792756431911527
+      },
+      "recommended_valid": {
+        "races": 8406,
+        "share": 0.1494585992923564,
+        "hit_rate": 0.4074470616226505,
+        "roi": 0.8508089459909588
+      }
+    },
+    "sanrentan": {
+      "threshold": 0.141,
+      "valid": {
+        "n": 56295,
+        "logloss": 3.7603033928368297,
+        "top1": 0.10212274624744648,
+        "top3": 0.24890309974242827,
+        "top5": 0.3533706368238742,
+        "top10": 0.5263877786659561,
+        "top20": 0.7051603161914912,
+        "baseline": 0.0724220623501199
+      },
+      "recommended_valid": {
+        "races": 8370,
+        "share": 0.1486810551558753,
+        "hit_rate": 0.18064516129032257,
+        "roi": 0.8804659498207885
+      }
+    }
+  }
+}

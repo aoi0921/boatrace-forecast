@@ -25,7 +25,7 @@ N_ANA = 3          # 穴の候補の数
 def main() -> None:
     con = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True)
     meta, boosters = predict.load_models()
-    df = keep_full_races(features.build(con, config.VALID_START, config.FULL_END))
+    df = keep_full_races(features.build(con, config.VALID_START, config.FULL_END, technique=predict.uses_technique(meta)))
     # 本番と同じ計算（確率の補正 meta["adjust"] があれば掛ける）
     probs = predict.race_probs(meta, boosters, df[meta.get("features", features.FEATURES)], df)
     tri, pair = probs["sanrentan"], probs["nirenpuku"]

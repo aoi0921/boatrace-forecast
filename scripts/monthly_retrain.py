@@ -110,7 +110,8 @@ def run(resume: bool) -> int:
         write_pending(p)
 
     env = dict(os.environ, PYTHONIOENCODING="utf-8")  # 子の出力を UTF-8 に（読み取り側と合わせる）
-    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "retrain.py")], cwd=ROOT, capture_output=True, env=env,
+    # 2026-12-18 から決まり手の傾向入りで学び直す（本番を決まり手入りに差し替えたため。CLAUDE.md）
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "retrain.py"), "--technique"], cwd=ROOT, capture_output=True, env=env,
                        text=True, encoding="utf-8", errors="replace")
     last = [x for x in r.stdout.splitlines() if x.startswith("**")]
     log(f"学び直し 終了コード {r.returncode}: {last[-1] if last else ''}")

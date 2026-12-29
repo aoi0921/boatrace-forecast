@@ -19,7 +19,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from boatrace import config, db, growth, live, manual_input, pipeline, predict, racer_stats, reflection, tide_info, sitegen, tracking  # noqa: E402
+from boatrace import config, db, growth, live, manual_input, pipeline, predict, racer_stats, reflection, roughness, tide_info, sitegen, tracking  # noqa: E402
 from boatrace.http_client import AccessRestricted  # noqa: E402
 
 # このPCだけの追加処理（scripts/local_hooks.py があれば使う。無ければ何もしない）
@@ -111,12 +111,19 @@ def main() -> int:
 
     # 5) 予測と書き出し（番組表を取り込めていない日は予測しない。取得が拒否された回など）
     has_program = con.execute("SELECT 1 FROM races WHERE race_date=? LIMIT 1", (today.isoformat(),)).fetchone()
-    races = predict.predict_day(con, today.isoformat(), manual.scratched) if has_program else []
+    table: list = []  # 予測に使った特徴量の表（荒れ度の計算で使い回す）
+    races = predict.predict_day(con, today.isoformat(), manual.scratched, keep=table) if has_program else []
     if races:
         sitegen.write_day(today.isoformat(), races, meta, sitegen.racers(con, today.isoformat()),
                           sitegen.deadlines(con, today.isoformat()), now.strftime("%H:%M"))
         sitegen.attach_live_results(con, today.isoformat())
         print(f"予測を書き出し: {len(races)}レース（展示反映 {sum(r['has_exhibition'] for r in races)}）")
+        # 荒れ度の「1コースが逃げない確率」と理由（予測の数字は変えない）
+        try:
+            n = roughness.write_day(con, today.isoformat(), table[0], races, sitegen.deadlines(con, today.isoformat()), now.strftime("%H:%M"))
+            print(f"荒れ度を書き出し: {n}レース")
+        except Exception as e:  # noqa: BLE001
+            print(f"::warning::荒れ度の書き出しに失敗: {e}")
         # 選手の成績（選手名をタップすると開く欄。1日1回、出走表が変わったときだけ作り直す）
         try:
             if racer_stats.write(con, today.isoformat()):

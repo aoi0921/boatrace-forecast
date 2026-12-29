@@ -71,12 +71,13 @@ def rows_for_range(con, start: str, end: str) -> list[dict]:
     if not res:
         return []
     meta, boosters = predict.load_models()
-    df = features.build(con, start, end, require_result=False)
+    df = features.build(con, start, end, require_result=False, technique=predict.uses_technique(meta))
     ok = df.groupby("race_id")["boat_no"].transform(lambda s: sorted(s) == [1, 2, 3, 4, 5, 6])
     df = df[ok & df["race_id"].isin(res)].sort_values(["race_id", "boat_no"]).reset_index(drop=True)
     if df.empty:
         return []
-    model_p = predict.race_probs(meta, boosters, df[meta.get("features", features.FEATURES)], df)
+    x = predict.fill_before_exhibition(df, meta)
+    model_p = predict.race_probs(meta, boosters, x[meta.get("features", features.FEATURES)], x)
     pub_cache: dict[str, dict] = {}
     out = []
     for n, (rid, g) in enumerate(df.groupby("race_id", sort=True)):

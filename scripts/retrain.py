@@ -14,7 +14,17 @@
 ランダム分割はしない。特徴量はすべてレース前に分かる情報（features.py）のみ。
 
 実行: uv run python scripts/retrain.py
+      （毎月の自動の学び直し scripts/monthly_retrain.py は引数なしで呼ぶ＝今までどおり決まり手の列なし）
+
+引数（2026-12-18 追加。決まり手の傾向の候補づくり用。どれも省略時は今までと同じ動き）
+  --technique   特徴量を FEATURES＋TECH_FEATURES（決まり手の傾向。src/boatrace/technique.py）にして学習する。
+                比べるため、同じ期間・同じ手順で決まり手なしの A も作り、報告に並べる（判定にも入れる）。
+  --db PATH     読むデータバンク（読み取り専用）。本番のファイルを長く読まないよう、写しを指定するため。
+  --no-growth   成長記録（state/growth_log.json・site/data/growth.json）を書き換えない。
+  --cache DIR   特徴量の表と、決まり手なしの A の成績を DIR に保存し、やり直すときに使う（続きから）。
 """
+import argparse
+import pickle
 import json
 import shutil
 import sqlite3
@@ -137,6 +147,7 @@ def build_settings(con, df: pd.DataFrame, start: date, end: date, methods=PAIR_M
           flush=True)
     print(f"  補正 {adj}", flush=True)
     return {"win": m_win, "top2": m_top2, **st_full, "method": method, "gamma": [g2, g3], "threshold": th,
+            "fill": predict.fill_values(train),  # 展示前のレースの空欄に入れる値
             "adjust": adj, "iterations": iters, "train_range": [start.isoformat(), end.isoformat()],
             "pair_logloss_inner": pair_ll, "rough": rough}
 
@@ -198,7 +209,7 @@ def write_candidate(A: dict, B: dict, sA: dict, v_start: date, T: date, out_dir:
         (out_dir / f"{name}.txt").write_text(B[name].model_to_string(), encoding="utf-8")
     strip = lambda e: {k: v for k, v in e.items() if not k.startswith("_")}  # noqa: E731
     meta = {
-        "method": B["method"], "gamma": B["gamma"], "features": features.FEATURES, "adjust": B["adjust"],
+        "method": B["method"], "gamma": B["gamma"], "features": list(features.FEATURES), "adjust": B["adjust"], "fill": B["fill"],
         "train_range": B["train_range"], "valid_range": [v_start.isoformat(), T.isoformat()],
         "valid_model_train_range": A["train_range"], "iterations": B["iterations"],
         "created_at": datetime.now().isoformat(timespec="minutes"),
@@ -223,21 +234,95 @@ def table(title: str, s: dict) -> list[str]:
     return lines
 
 
-def main() -> int:
+def use_features(feats: list[str]) -> None:
+    """学習に使う特徴量の一覧を、この実行の間だけ切り替える（features.py のファイルは変えない）。
+    train_model.fit・stage.fit・all_probs は features.FEATURES を呼ぶたびに読むため、これで全体がそろう。"""
+    features.FEATURES = list(feats)
+
+
+def parse_args(argv=None):
+    ap = argparse.ArgumentParser(description="月1回の学び直し（候補を models/candidate/ に作る）")
+    ap.add_argument("--technique", action="store_true", help="決まり手の傾向の列を足して学習する")
+    ap.add_argument("--db", type=Path, default=None, help="読むデータバンク（省略で本番の data/boatrace.db）")
+    ap.add_argument("--no-growth", action="store_true", help="成長記録を書き換えない")
+    ap.add_argument("--cache", type=Path, default=None, help="途中の結果を置く場所（やり直すときに使う）")
+    return ap.parse_args(argv)
+
+
+def ref_table(meta: dict) -> list[str]:
+    """今の本番モデルを作ったときの検証の数字（meta.json に残っているもの。検証期間が違うので参考）。"""
+    lines = [f"### 参考：今の本番モデルを作ったときの検証の成績（検証 {meta['valid_range'][0]}〜{meta['valid_range'][1]}、"
+             f"学習 {meta.get('valid_model_train_range', ['?', '?'])[0]}〜{meta.get('valid_model_train_range', ['?', '?'])[1]}）",
+             "| 券種 | レース | 1位の的中 | 上位10組 | 対数損失 | 推奨の割合 | 推奨の的中 |", "|---|---|---|---|---|---|---|"]
+    for bt, m in meta["bet_types"].items():
+        e, r = m["valid"], m["recommended_valid"]
+        lines.append(f"| {combos.BET_TYPES[bt][0]} | {e['n']:,} | {e['top1']:.1%} | {e['top10']:.1%} | {e['logloss']:.4f} | "
+                     f"{r['share']:.1%} | {r['hit_rate']:.1%} |")
+    return lines
+
+
+def diff_table(s_new: dict, s_old: dict) -> list[str]:
+    lines = ["### 差（決まり手あり − 決まり手なし。対数損失は負＝良い）",
+             "| 券種 | 1位の的中 | 上位10組 | 対数損失 | 推奨の割合 | 推奨の的中 |", "|---|---|---|---|---|---|"]
+    for bt in LABELS:
+        a, b = s_new["ev"][bt], s_old["ev"][bt]
+        ra, rb = s_new["rec"][bt], s_old["rec"][bt]
+        hit = (ra["hit_rate"] or 0) - (rb["hit_rate"] or 0)
+        lines.append(f"| {combos.BET_TYPES[bt][0]} | {(a['top1'] - b['top1']) * 100:+.2f}pt | "
+                     f"{(a['top10'] - b['top10']) * 100:+.2f}pt | {a['logloss'] - b['logloss']:+.4f} | "
+                     f"{(ra['share'] - rb['share']) * 100:+.2f}pt | {hit * 100:+.2f}pt |")
+    return lines
+
+
+def main(argv=None) -> int:
+    args = parse_args(argv)
     # 出力を UTF-8 に固定（タスク スケジューラから動くと Windows の既定 cp932 になり、「✓」などで止まるため。2026-12-09）
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
-    con = sqlite3.connect(f"file:{config.DB_PATH}?mode=ro", uri=True)
+    db_path = args.db or config.DB_PATH
+    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    base_feats = list(features.FEATURES)
+    if args.cache:
+        args.cache.mkdir(parents=True, exist_ok=True)
     T = last_complete_day(con)
     v_start = T - timedelta(days=VALID_DAYS - 1)
     a_end = v_start - timedelta(days=1)
     a_start = a_end - timedelta(days=TRAIN_DAYS - 1)
     b_start = T - timedelta(days=TRAIN_DAYS - 1)
-    print(f"最新の日 T={T} / 検証 {v_start}〜{T}", flush=True)
+    print(f"最新の日 T={T} / 検証 {v_start}〜{T} / データバンク {db_path}"
+          f"{' / 決まり手の列あり' if args.technique else ''}", flush=True)
 
-    print("特徴量を作成中…", flush=True)
-    df = keep_full_races(features.build(con, a_start.isoformat(), T.isoformat()))
+    feat_cache = args.cache / f"features_{T}_{int(args.technique)}.pkl" if args.cache else None
+    if feat_cache and feat_cache.exists():
+        print(f"特徴量を読み込み中（{feat_cache}）…", flush=True)
+        df = pd.read_pickle(feat_cache)
+    else:
+        print("特徴量を作成中…", flush=True)
+        df = keep_full_races(features.build(con, a_start.isoformat(), T.isoformat(), technique=args.technique))
+        if feat_cache:
+            df.to_pickle(feat_cache)
     test = df[df["race_date"] >= v_start.isoformat()]
+
+    # 決まり手ありのときは、同じ期間・同じ手順の「決まり手なし」の A も作って並べる
+    sA0, A0 = None, None
+    if args.technique:
+        base_cache = args.cache / f"base_A_{T}.pkl" if args.cache else None
+        if base_cache and base_cache.exists():
+            with open(base_cache, "rb") as f:
+                A0, sA0 = pickle.load(f)
+            print(f"決まり手なしの A：保存済みを使用（{base_cache}）", flush=True)
+        else:
+            print("A0. 決まり手なしの検証用の学習（比べるため）", flush=True)
+            use_features(base_feats)
+            A0 = build_settings(con, df, a_start, a_end)
+            sA0 = score(con, test, A0, A0["method"], A0["gamma"], A0["threshold"], v_start, T,
+                        adjust_params=A0["adjust"])
+            A0 = {k: v for k, v in A0.items() if k in ("method", "gamma", "threshold", "adjust", "iterations", "train_range")}
+            if base_cache:
+                with open(base_cache, "wb") as f:
+                    pickle.dump((A0, sA0), f)
+        use_features(base_feats + features.TECH_FEATURES)
+        print(f"特徴量 {len(features.FEATURES)} 個（決まり手の {len(features.TECH_FEATURES)} 個を含む）", flush=True)
 
     print("A. 検証用の学習", flush=True)
     A = build_settings(con, df, a_start, a_end)
@@ -260,6 +345,10 @@ def main() -> int:
     if sC:
         for bt in LABELS:
             checks[f"{combos.BET_TYPES[bt][0]}の対数損失が今のモデル以下"] = sA["ev"][bt]["logloss"] <= sC["ev"][bt]["logloss"] + 1e-4
+    if sA0:
+        for bt in LABELS:
+            checks[f"{combos.BET_TYPES[bt][0]}の対数損失が決まり手なしの A 以下"] = \
+                sA["ev"][bt]["logloss"] <= sA0["ev"][bt]["logloss"] + 1e-4
     ok = all(checks.values())
 
     write_candidate(A, B, sA, v_start, T)
@@ -269,12 +358,22 @@ def main() -> int:
              f"- 検証用モデル A の学習 {A['train_range'][0]}〜{A['train_range'][1]}",
              f"- 本番候補 B の学習 {B['train_range'][0]}〜{B['train_range'][1]}（models/candidate/ に保存。本番はまだ差し替えていない）",
              f"- 今の本番モデルの学習 {cur_meta['train_range'][0]}〜{cur_meta['train_range'][1]}",
-             f"- 確率の補正（段階3）：A {A['adjust'] or 'なし'} ／ B {B['adjust'] or 'なし'}", ""]
+             f"- 確率の補正（段階3）：A {A['adjust'] or 'なし'} ／ B {B['adjust'] or 'なし'}",
+             f"- 特徴量 {len(features.FEATURES)} 個{'（決まり手の傾向 TECH_FEATURES 18個を含む）' if args.technique else ''}",
+             f"- A の設定：方式 {A['method']} 本数 {A['iterations']} しきい値 {A['threshold']}",
+             f"- B の設定：方式 {B['method']} 本数 {B['iterations']} しきい値 {B['threshold']}"]
+    if A0:
+        lines += [f"- 決まり手なしの A の設定：方式 {A0['method']} 本数 {A0['iterations']} しきい値 {A0['threshold']} "
+                  f"補正 {A0['adjust'] or 'なし'}"]
+    lines += [""]
     lines += table("A（新しい作り方）の直近1年の成績", sA) + [""]
+    if sA0:
+        lines += table("決まり手なしの A（同じ期間・同じ手順）の直近1年の成績", sA0) + [""] + diff_table(sA, sA0) + [""]
     if sC:
         lines += table("今の本番モデルの同じ期間の成績", sC) + [""]
     else:
         lines += ["今の本番モデルは検証期間の一部を学習済みのため、同じ期間では比べていない。", ""]
+        lines += ref_table(cur_meta) + [""]
     lines += ["### 判定"] + [f"- {'✓' if v else '✗'} {k}" for k, v in checks.items()]
     lines += ["", f"**{'差し替え候補として合格' if ok else '差し替えは見送りを推奨'}**（差し替えはユーザーの了承後に scripts/promote_model.py）"]
     report = "\n".join(lines) + "\n"
@@ -283,6 +382,9 @@ def main() -> int:
     (config.DATA_DIR / "logs" / f"retrain_{datetime.now():%Y%m%d}.md").write_bytes(report.encode("utf-8"))
     print(report, flush=True)
     # 成長記録（予想AI 段階4）に学び直しの結果を残す。失敗しても候補づくりは止めない
+    if args.no_growth:
+        print("成長記録は書き換えない（--no-growth）", flush=True)
+        return 0
     try:
         growth.note_retrain(datetime.now().strftime("%Y-%m-%d"), [v_start.isoformat(), T.isoformat()],
                             {bt: sA["rec"][bt]["hit_rate"] or 0 for bt in LABELS},

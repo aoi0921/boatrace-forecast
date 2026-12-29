@@ -12,6 +12,8 @@ import numpy as np
 import pandas as pd
 
 from . import form
+from . import technique as technique_mod
+from .technique import TECH_FEATURES  # noqa: F401  決まり手の列（FEATURES とは別の一覧。候補のモデルだけが使う）
 
 CLASS_RANK = {"A1": 4, "A2": 3, "B1": 2, "B2": 1}
 CATEGORICAL = ["venue_code", "grade", "race_type", "bi_weather", "bi_wind_dir"]
@@ -86,7 +88,10 @@ def _relative(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def build(con: sqlite3.Connection, start: str, end: str, require_result: bool = True) -> pd.DataFrame:
+def build(con: sqlite3.Connection, start: str, end: str, require_result: bool = True,
+          technique: bool = False) -> pd.DataFrame:
+    """technique=True のときだけ、決まり手の傾向の列（TECH_FEATURES。src/boatrace/technique.py）も足す。
+    既定（False）は今までと全く同じ。"""
     df = _load_raw(con, start, end, require_result)
     # 当日の展示前などで列が全部空だと、文字列型として読まれてしまうため数値にそろえる
     text_cols = {"race_id", "race_date", "grade", "race_type", "bi_weather", "racer_class",
@@ -112,4 +117,6 @@ def build(con: sqlite3.Connection, start: str, end: str, require_result: bool = 
     df["y_top2"] = df["res_rank"].isin([1, 2]).astype(int)
     if not df.empty:
         df = form.add_form(con, df)  # 直近の調子（レース日の前日までの結果だけ。当日の他のレースは使わない）
+        if technique:  # 決まり手の傾向（窓 [D−365, D−1] の結果だけ。そのレース・当日の他のレースは使わない）
+            df = technique_mod.add_to_build(con, df)
     return df.sort_values(["race_date", "race_id", "boat_no"]).reset_index(drop=True)

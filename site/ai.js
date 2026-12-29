@@ -159,7 +159,7 @@
     for (const w of watch) lines.push(`気をつけたいのは${w.b}号艇（${joinTop(w.s)}）。展開しだいで上位に来る可能性があります。`);
     lines.push(...lessonsFor(r, code || state.venue, pb));
     const a = A().anaOf(r);
-    if (a && a.rough) lines.push(`本命が2着以内に入る確率は${p0(a.favTop2)}と低く、<b>荒れそう</b>と判定しています。下に穴の候補も表示しています。`);
+    if (a && a.rough) lines.push(`本命が2着以内に入る確率は${p0(a.favTop2)}と低く、<b>本命が負けそう</b>と判定しています。下に穴の候補も表示しています。`);
     if (isRec(r)) lines.push(`推奨レースに選んだ理由：予測1位の組の確率が${pct(top.p)}と、推奨の基準を上回っているためです。`);
     if (!r.exhibition) lines.push("まだ展示の前なので、展示の情報が入ると見立てが変わることがあります。");
     return lines;
@@ -267,7 +267,7 @@
     else shape = `本命の${pb.fav}号艇を含む形です`;
     const inAna = a && pos < 0 && bt === state.bet && a.picks.some((x) => x.i === idx);
     lines.push(`穴としての見方：${shape}${inAna ? "（AIの穴の候補3組にも入っています）" : ""}。` +
-      `このレースは${a && a.rough ? "<b>荒れそう</b>と判定しています" : r.exhibition ? "荒れそうの判定ではありません" : "展示前のため、荒れそうかはまだ判定していません"}。` +
+      `このレースは${a && a.rough ? "<b>本命が負けそう</b>と判定しています" : r.exhibition ? "本命が負けそうの判定ではありません" : "展示前のため、本命が負けそうかはまだ判定していません"}。` +
       `本命が2着以内に入らない確率は${p0(1 - pb.top2[pb.fav - 1])}です。`);
     // 所感
     const lead = pick.boats[0];
@@ -322,10 +322,10 @@
 
   function roughList() {
     const list = dayRaces().filter((x) => A().anaOf(x.r) && A().anaOf(x.r).rough);
-    if (!list.length) return ["この日、荒れそうと判定したレースはまだありません（展示の情報が入ったレースから判定します）。"];
+    if (!list.length) return ["この日、本命が負けそうと判定したレースはまだありません（展示の情報が入ったレースから判定します）。"];
     const next = list.filter(upcoming);
     const show = (next.length ? next : list).slice(0, 12);
-    return [`荒れそうと判定したレースは${list.length}レース${next.length ? `、そのうち締切前は${next.length}レース` : ""}です。本命が2着以内に入る確率が${p0(A().roughLine())}を下回るレースです。`,
+    return [`本命が負けそうと判定したレースは${list.length}レース${next.length ? `、そのうち締切前は${next.length}レース` : ""}です。本命が2着以内に入る確率が${p0(A().roughLine())}を下回るレースです。荒れやすさは「荒れ度の一覧」で見られます。`,
       `<span class="ai-races">${show.map((x) => raceBtn(x, `本命${A().anaOf(x.r).fav}号艇・2着内${p0(A().anaOf(x.r).favTop2)}`)).join("")}</span>`];
   }
   function recList() {
@@ -377,7 +377,7 @@
     const lines = [`過去1年（${ix.valid_range[0]}〜${ix.valid_range[1]}）の${BETS[state.bet].short}：予測1位の的中は${pct(m.valid.top1)}` +
       (m.recommended ? `、推奨レースでは${pct(m.recommended.hit_rate)}` : "") + "。"];
     const a = ix.ana && ix.ana.bet_types[state.bet];
-    if (a) lines.push(`穴の候補3組のどれかが当たった割合は${pct(a.all.ana_hit)}、荒れそうなレースに絞ると${pct(a.rough.ana_hit)}です。`);
+    if (a) lines.push(`穴の候補3組のどれかが当たった割合は${pct(a.all.ana_hit)}、本命が負けそうなレースに絞ると${pct(a.rough.ana_hit)}です。`);
     if (m.live) {
       const l = m.live;
       lines.push(`公開後（${l.from}〜${l.to}、${l.races}レース）：予測1位の的中は${pct(l.top1)}` +
@@ -390,7 +390,7 @@
   const QUICK = [
     ["race", "このレースの見立て"],
     ["ana", "このレースの穴は？"],
-    ["rough", "今日の荒れそうなレース"],
+    ["rough", "今日の本命が負けそうなレース"],
     ["rec", "今日の推奨レース"],
     ["review", "今日の振り返り"],
     ["stats", "当たり具合（精度）"],
@@ -422,7 +422,7 @@
         if (!a || !a.picks.length) return ["このレースの穴の候補は出せません。"];
         return [`<b>${A().esc(cur.v.name)} ${cur.r.no}R</b>の穴の候補（本命の${a.fav}号艇を含まない上位3組）：` +
           a.picks.map((x) => `${comboText(x.boats, state.bet)}（${pct(x.p)}）`).join("、"),
-        a.rough ? "荒れそうと判定したレースなので、穴の候補が来る見込みはふだんより高めです。" : "荒れそうの判定ではないので、穴の候補は当たりにくいのが前提です。"];
+        a.rough ? "本命が負けそうと判定したレースなので、穴の候補が来る見込みはふだんより高めです。" : "本命が負けそうの判定ではないので、穴の候補は当たりにくいのが前提です。"];
       }
       case "rough": return roughList();
       case "rec": return recList();

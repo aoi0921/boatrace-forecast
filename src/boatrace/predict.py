@@ -4,6 +4,7 @@ import sqlite3
 
 import lightgbm as lgb
 import numpy as np
+import pandas as pd
 
 from boatrace import adjust, combos, config, features, stage
 
@@ -23,6 +24,12 @@ def race_facts(g) -> list[list]:
     return out
 
 
+def uses_technique(meta: dict) -> bool:
+    """そのモデルが決まり手の傾向の列（features.TECH_FEATURES）を学習に使ったか。使ったときだけ build(technique=True)。
+    今の本番モデルは使わないので False（特徴量の作り方・予測は今までと同じ）。"""
+    return any(c in features.TECH_FEATURES for c in meta.get("features", []))
+
+
 STAGE_FILES = ("stage2", "stage3")  # 方式 "stage"（段階型）のときだけ使う2着・3着のモデル
 
 
@@ -34,6 +41,36 @@ def load_models(model_dir=None) -> tuple[dict, dict[str, lgb.Booster]]:
     # 日本語パスを LightGBM に直接渡せないため、文字列で読み込む
     boosters = {name: lgb.Booster(model_str=(d / f"{name}.txt").read_text(encoding="utf-8")) for name in names}
     return meta, boosters
+
+
+# 展示の情報が入るまで空欄の列（中央の値で埋める数値の列と、種類の列）。順位は6艇の真ん中の 3.5、差は 0
+FILL_NUM = ["exhibition_time", "bi_tilt", "bi_exhibit_st", "bi_adjust_weight", "bi_wind_speed_m", "bi_wave_cm", "bi_air_temp_c", "bi_water_temp_c"]
+FILL_CAT = ["bi_weather", "bi_wind_dir"]
+
+
+def fill_values(df) -> dict:
+    """学習期間の表 → 展示前のレースの空欄に入れる値（meta["fill"] に保存する）。"""
+    return ({c: float(df[c].median()) for c in FILL_NUM} | {"ex_time_rank": 3.5, "st_rank": 3.5, "ex_time_diff": 0.0}
+            | {c: getattr(df[c].mode()[0], "item", lambda c=c: df[c].mode()[0])() for c in FILL_CAT})
+
+
+def fill_before_exhibition(df, meta: dict):
+    """展示タイムが1艇も入っていないレースだけ、直前情報の空欄を meta["fill"] で埋めた写しを返す。
+    モデルは展示の情報がある状態で学習しているので、空欄のままだと2着・3着の予測が崩れる（CLAUDE.md）。"""
+    fill = meta.get("fill")
+    if not fill:
+        return df
+    before = df.groupby("race_id")["exhibition_time"].transform("count") == 0
+    if not before.any():
+        return df
+    out = df.copy()
+    for c, v in fill.items():
+        if c not in out:
+            continue
+        if isinstance(out[c].dtype, pd.CategoricalDtype) and v not in out[c].cat.categories:
+            out[c] = out[c].cat.add_categories([v])
+        out.loc[before & out[c].isna(), c] = v
+    return out
 
 
 def race_probs(meta: dict, boosters: dict, X, df=None) -> dict[str, np.ndarray]:
@@ -59,19 +96,24 @@ def race_probs(meta: dict, boosters: dict, X, df=None) -> dict[str, np.ndarray]:
 
 
 def predict_day(con: sqlite3.Connection, day: str, scratched: dict[str, set[int]] | None = None,
-                model_dir=None) -> list[dict]:
+                model_dir=None, keep: list | None = None) -> list[dict]:
     """1日分の予測。戻り値は1レース1要素:
     {race_id, venue_code, venue_name, race_no, probs{券種: 確率}, has_exhibition, scratched}。
-    scratched: race_id → 欠場の艇番（manual_input.csv から）。model_dir：省略で本番（候補の確認用に変えられる）。"""
+    scratched: race_id → 欠場の艇番（manual_input.csv から）。model_dir：省略で本番（候補の確認用に変えられる）。
+    keep：渡すと、予測に使った特徴量の表を入れる（荒れ度の計算で使い回す）。"""
     scratched = scratched or {}
     meta, boosters = load_models(model_dir)
-    df = features.build(con, day, day, require_result=False)
+    # 決まり手の列は、そのモデルが学習に使ったときだけ計算する（今の本番モデルは使わないので、動きは今までと同じ）
+    df = features.build(con, day, day, require_result=False, technique=uses_technique(meta))
     ok = df.groupby("race_id")["boat_no"].transform(lambda s: sorted(s) == [1, 2, 3, 4, 5, 6])
     df = df[ok].sort_values(["race_id", "boat_no"]).reset_index(drop=True)
     if df.empty:
         return []
+    if keep is not None:
+        keep.append(df)
     # モデルが学習したときの特徴量の一覧で予測する（特徴量を増やしても、差し替え前のモデルが動くように）
-    probs = race_probs(meta, boosters, df[meta.get("features", features.FEATURES)], df)
+    x = fill_before_exhibition(df, meta)
+    probs = race_probs(meta, boosters, x[meta.get("features", features.FEATURES)], x)
     per_race = df.groupby("race_id", sort=True).agg(
         venue_code=("venue_code", "first"), race_no=("race_no", "first"),
         n_exhibited=("exhibition_time", lambda s: int(s.notna().sum())),

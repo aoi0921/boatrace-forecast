@@ -43,6 +43,15 @@
       <div id="rec-list" class="rec-list" hidden></div>
     </section>
 
+    <section id="are-panel" class="are-panel" aria-labelledby="are-toggle" hidden>
+      <button type="button" id="are-toggle" class="rec-toggle are-toggle" aria-expanded="false" aria-controls="are-list">
+        <span class="rec-toggle-main">荒れ度の一覧</span>
+        <span id="are-count" class="rec-toggle-count are-count"></span>
+        <span id="are-arrow" class="rec-toggle-arrow" aria-hidden="true">開く ▾</span>
+      </button>
+      <div id="are-list" class="are-list" hidden></div>
+    </section>
+
     <section id="review" class="review" aria-labelledby="h-review" hidden>
       <h2 id="h-review"><span><span id="rv-day">この日</span>の振り返り</span><small class="rv-bet" id="rv-bet"></small></h2>
       <p class="model-sub review-sub">数字をタップすると、どのレースかの一覧が開きます。「1位」は予測1位の組み合わせのこと。</p>
@@ -77,8 +86,10 @@
         <span>＝締切後のレース。結果が入ると「結果」「的中」に変わります（約15〜30分後）</span>
       </p>
       <p id="legend-rough" class="legend" hidden>
-        <span class="legend-chip legend-chip--rough" aria-hidden="true">荒れ</span>
-        <span id="legend-rough-text">＝荒れそうなレース（本命が2着以内に入る確率が55%未満）</span>
+        <span id="legend-are" class="legend-are" aria-hidden="true"></span>
+        <span>＝荒れやすい</span>
+        <span id="legend-are3" class="legend-are legend-are--3" aria-hidden="true"></span>
+        <span>＝かなり荒れやすい</span>
       </p>
       <p id="legend-hit" class="legend" hidden>
         <span class="legend-chip legend-chip--hit" aria-hidden="true">的中</span>
@@ -89,6 +100,7 @@
     <section id="result" class="result" hidden>
       <div class="result-head">
         <h2 id="result-title" tabindex="-1"></h2>
+        <button type="button" id="are-jump" class="are-jump" hidden></button>
         <span id="badge" class="badge" hidden>推奨レース</span>
       </div>
       <p id="back-list-wrap" class="back-list" hidden><button type="button" id="back-list" class="link-btn">← 振り返りの一覧に戻る</button></p>
@@ -113,6 +125,10 @@
       <ul id="racers" class="racers" aria-labelledby="h-racers"></ul>
       <p id="tide-note" class="tide-note" hidden></p>
       <p id="scratched" class="notice notice--warn" hidden></p>
+      <section id="are" class="are" aria-labelledby="h-are" hidden>
+        <h3 id="h-are" tabindex="-1">荒れ度</h3>
+        <div id="are-body"></div>
+      </section>
       <section id="tenkai" class="tenkai" aria-labelledby="h-tenkai" hidden>
         <h3 id="h-tenkai">この艇が1着なら</h3>
         <p class="tk-lead">1着になる艇を選んでください。％は1着の確率です。</p>
@@ -122,7 +138,7 @@
       </section>
       <div id="bets-mini" class="bet-tabs bet-tabs--mini" role="group" aria-label="券種を切り替える"></div>
       <p id="pre-exhibit" class="notice" hidden>展示航走（レース直前の試し走り）の前の予測です。展示の情報が入ると数字が変わることがあります。推奨レースかどうかは、展示の情報が入ってから判定します。</p>
-      <p id="rough-note" class="notice notice--rough" hidden><b>荒れそうなレースです。</b> <a href="#ana" id="to-ana">穴の候補を見る ↓</a></p>
+      <p id="rough-note" class="notice notice--rough" hidden><b>本命が負けそうなレースです。</b> <a href="#ana" id="to-ana">穴の候補を見る ↓</a></p>
       <p id="hint" class="hint"></p>
       <div id="combo-sort" class="sort-row" role="group" aria-label="組み合わせの並べ方"></div>
       <p id="combo-sort-note" class="sort-note" hidden>艇番の順に並べています。左の数字は予測の順位です。</p>
@@ -235,6 +251,7 @@
   <script src="racer.js"></script>
   <script src="growth.js"></script>
   <script src="tenkai.js"></script>
+  <script src="are.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
