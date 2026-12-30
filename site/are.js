@@ -183,5 +183,7 @@
     const d = conf && date >= conf.from ? await json(`are/${date}.json`) : null;
     day = { date, races: (d && d.races) || {} };
   }
-  window.BoatAre = { load, of, waves, render, renderList };
+  // 「2通りの予想」の過去の割合（波の数ごと。展示前は展示を抜いた予測で数えたもの）
+  const two = (level, shown) => { const t = conf && (shown ? conf.two : conf.two_pre); return (t && t[level]) || null; };
+  window.BoatAre = { load, of, waves, two, render, renderList };
 })();

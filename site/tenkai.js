@@ -38,6 +38,9 @@
     return { n: vn, list: nat.map((x, t) => ({ t, p: (ven[t] + (table.shrink * x) / nn) / (vn + table.shrink) })).sort((a, b) => b.p - a.p) };
   }
 
+  // 多い勝ち方の名前（25%以上のもの。2通りの予想で使う）
+  const names = (r, v, n) => (table ? ways(v.code, courses(r)[n - 1]).list.filter((x) => x.p >= 0.25).map((x) => table.techs[x.t]) : []);
+
   function waysHtml(r, v, n) {
     if (!table) return { main: "", note: "" };
     const cs = courses(r), c = cs[n - 1], gone = r.scratched || [];
@@ -116,6 +119,6 @@
 
   $("tk-body").addEventListener("toggle", (e) => { if (e.target.isConnected) more = e.target.open; }, true);
 
-  fetch("tenkai.json", { cache: "no-cache" }).then((x) => (x.ok ? x.json() : null)).then((x) => { table = x; if (now) draw(); }).catch(() => {});
-  window.BoatTenkai = { render };
+  fetch("tenkai.json", { cache: "no-cache" }).then((x) => (x.ok ? x.json() : null)).then((x) => { table = x; if (now) draw(); if (window.BoatTwo) window.BoatTwo.redraw(); }).catch(() => {});
+  window.BoatTenkai = { render, names };
 })();

@@ -612,6 +612,7 @@
     renderOutcome(r, o, rows);
     renderAna(r, o);
     if (window.BoatAre) window.BoatAre.render(r, v, state.date); // 荒れ度（are.js）
+    if (window.BoatTwo) window.BoatTwo.render(r, v, state.date); // 荒れやすいレースの2通りの予想（two.js）
     if (window.BoatTenkai) window.BoatTenkai.render(r, v, state.date); // 1着の艇ごとの展開（tenkai.js）
     if (window.BoatAI) window.BoatAI.renderTake(r, o); // 推奨レースの「AIの所感」（ai.js）
     const backOk = state.fromList && (state.backTo === "rec" ? state.recOpen : state.rvKind);

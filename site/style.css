@@ -806,3 +806,44 @@ main { padding-bottom: 72px; }
 .are-jump--2 .are-waves { color: var(--rough); }
 .are-jump--3 { background: var(--rough); border-color: var(--rough); color: var(--surface); }
 .are-jump:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+/* ---- 2通りの予想（two.js）。荒れたときの側だけ荒れ度の色を使う ---- */
+.two { margin: 16px 0 0; }
+.two[hidden] { display: none; }
+.two h3 { margin: 0 0 8px; font-size: .9375rem; }
+.two h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1rem; }
+.two p { margin: 0; font-size: .875rem; line-height: 1.6; }
+.two ul { list-style: none; margin: 0; padding: 0; }
+.two .tw-result { margin-bottom: 8px; }
+.tw-result b { margin-right: 8px; }
+.tw-cols { display: grid; gap: 12px; margin-top: 12px; }
+@media (min-width: 720px) { .tw-cols { grid-template-columns: 1fr 1fr; align-items: start; } }
+.tw-side { min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--venue-on-edge); border-radius: 10px; background: var(--surface); }
+.tw-side--rough { border-color: var(--rough); background: var(--rough-soft); }
+.tw-side--rough h4 { color: var(--rough); }
+.two .tw-note { font-size: .8125rem; color: var(--muted); }
+.tw-table { width: 100%; max-width: 480px; border-collapse: collapse; font-size: .875rem; }
+.tw-table th { padding: 4px 0; font-weight: 400; text-align: left; }
+.tw-table td, .tw-table thead th { padding: 4px 0 4px 8px; text-align: right; font-variant-numeric: tabular-nums; }
+.tw-table thead th { font-size: .8125rem; color: var(--muted); }
+.tw-table tbody tr { border-top: 1px solid var(--line); }
+.tw-table b { font-size: 1.125rem; }
+.two .tw-story { margin-top: 8px; }
+.two .tw-lead { margin-top: 12px; font-size: .8125rem; font-weight: 700; }
+.two .tw-rest { margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--rough) 55%, var(--rough-soft)); font-size: .8125rem; }
+.tw-why { margin-top: 8px; }
+.two .tw-why p, .two .tw-why li { font-size: .8125rem; line-height: 1.6; }
+.two .tw-why p { font-weight: 700; }
+.two .tw-why ul { list-style: disc; padding-left: 1.2em; }
+.tw-groups > li { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--venue-on-edge); }
+.tw-side--rough .tw-groups > li { border-top-color: color-mix(in srgb, var(--rough) 55%, var(--rough-soft)); }
+.two .tw-boat { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.tw-way { color: var(--muted); font-size: .8125rem; }
+.tw-picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 0 8px; }
+.tw-picks li { display: flex; align-items: center; flex-wrap: wrap; gap: 0 8px; min-height: 32px; }
+.two .boat { width: 24px; height: 24px; font-size: .875rem; flex: none; }
+.two .pair { gap: 2px; }
+.tw-p { font-size: .875rem; font-variant-numeric: tabular-nums; }
+.tw-picks li.hit { grid-column: 1 / -1; box-shadow: inset 0 0 0 2px var(--hit); background: var(--hit-soft); border-radius: 8px; padding-inline: 6px; }
+.tw-picks .hit-tag { position: static; }
+

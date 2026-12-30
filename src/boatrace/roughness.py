@@ -173,6 +173,16 @@ def not_nige(meta: dict, tri: np.ndarray, order: np.ndarray, raw: np.ndarray, sh
     return np.where(shown, p, sigmoid(a[0] + a[1] * logit(1 - c1) + a[2] * logit(raw)))
 
 
+def two_lists(tri: np.ndarray, truth: np.ndarray, out: np.ndarray, high: float, top: float) -> dict:
+    """「2通りの予想」の過去の当たり具合。波の数ごとに、普通の予想（1〜10位）と荒れたときの予想（11〜20位）に正解が入った割合。"""
+    hit = (tri > tri[np.arange(len(tri)), truth][:, None]).sum(1)
+    res = {}
+    for k, g in (("2", (out >= high) & (out < top)), ("3", out >= top)):
+        res[k] = {"races": int(g.sum()), "normal": round(float((hit[g] < 10).mean()), 3),
+                  "rough": round(float(((hit[g] >= 10) & (hit[g] < 20)).mean()), 3)}
+    return res
+
+
 def write_day(con, day: str, df: pd.DataFrame, races: list[dict], times: dict, now_hm: str) -> int:
     """その日の「1コースが逃げない確率」と理由を site/are/<日付>.json に書く。
     締切を過ぎたレースと、展示後の値がある展示前のレースは、前の値を残す（後から書き換えない）。"""

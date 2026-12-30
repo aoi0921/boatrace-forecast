@@ -120,6 +120,8 @@ def main():
     site["levels"] = {k: round(float(y["out10"][dev & g].mean()), 3) for k, g in
                       {"low": o < site["low"], "mid": (o >= site["low"]) & (o < site["high"]), "high": (o >= site["high"]) & (o < site["top"]), "top": o >= site["top"]}.items()}
 
+    site["two"] = R.two_lists(tri[dev], truth[dev], o[dev], site["high"], site["top"])
+
     # 展示前：確かめの期間の前半で係数を決め、後半で確かめる
     label = {k: dict(zip(ids[dev], v[dev])) for k, v in y.items()}
     halves = []
@@ -142,7 +144,7 @@ def main():
         z3 = {"out10": R.logit(1 - np.sort(t2, 1)[:, -10:].sum(1))[:, None], "low1": R.logit(np.where(r2 >= 3, w2, 0).sum(1))[:, None],
               "low2": R.logit((t2 * (l2.sum(2) >= 2)).sum(1))[:, None],
               "nige": np.c_[R.logit(1 - w2[nn, o2[keep][:, 0]]), R.logit(check.predict(X2[keep]))]}
-        halves.append((z3, yy))
+        halves.append((z3, yy, t2, tr2))
     cpre = {k: lfit(halves[0][0][k], halves[0][1][k]) for k in y}
     for k in y:
         Z, t3 = halves[1][0][k], halves[1][1][k]
@@ -150,6 +152,9 @@ def main():
         old = R.sigmoid(np.c_[np.ones(len(Z)), Z] @ np.array(coef[k])) if k != "nige" else p
         print("展示前の後半", k, "予測%.3f 直さない場合%.3f 実際%.3f" % (p.mean(), old.mean(), t3.mean()), bands(p, t3), "波2・波3の割合 %.3f %.3f" % (((p >= site["high"]) & (p < site["top"])).mean(), (p >= site["top"]).mean()) if k == "out10" else "")
     site["coef_pre"] = {k: [round(x, 5) for x in cpre[k]] for k in ("out10", "low1", "low2")}
+    z3, _, t2, tr2 = halves[1]
+    o2 = R.sigmoid(np.c_[np.ones(len(t2)), z3["out10"]] @ np.array(cpre["out10"]))
+    site["two_pre"] = R.two_lists(t2, tr2, o2, site["high"], site["top"])  # 展示前は後半だけで数える
     meta["pre"] = cpre["nige"]
 
     last2 = day >= "20241215"
