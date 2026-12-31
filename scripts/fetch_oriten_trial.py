@@ -156,16 +156,19 @@ def recheck(con, limit=-1):
 
 
 def live_targets(con):
-    """締切が近く、まだ控えていない今日のレース。"""
+    """締切が近く、まだ控えていない今日のレース。
+
+    race_id（YYYYMMDD_場_R）で範囲を絞る。race_date だけだと全件を読み、休止明けは1分以上つかんで
+    自動更新の書き込みを止めた（2026-12-31）。"""
     now = dt.datetime.now()
     lo, hi = (f"{now + dt.timedelta(minutes=m):%H:%M}" for m in LIVE_BEFORE_MIN)
     if lo > hi:                                   # 日付をまたぐ時間はレースが無い
         return []
     src = main_db()
     rows = src.execute(
-        f"select venue_code, race_date, race_no, deadline_time from races where race_date=? "
+        f"select venue_code, race_date, race_no, deadline_time from races where race_id between ? and ? and race_date=? "
         f"and deadline_time between ? and ? and venue_code in ({','.join('?' * len(LIVE_VENUES))}) order by deadline_time",
-        (now.date().isoformat(), lo, hi, *LIVE_VENUES)).fetchall()
+        (f"{now:%Y%m%d}_", f"{now:%Y%m%d}_~", now.date().isoformat(), lo, hi, *LIVE_VENUES)).fetchall()
     src.close()
     return [r for r in rows if not con.execute(
         "select 1 from snapshot where venue=? and race_date=? and race_no=?", r[:3]).fetchone()]

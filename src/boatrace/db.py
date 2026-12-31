@@ -7,7 +7,7 @@ from . import config
 
 def connect() -> sqlite3.Connection:
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(config.DB_PATH)
+    con = sqlite3.connect(config.DB_PATH, timeout=60)  # 読んでいる処理があれば待つ（既定は5秒。2026-12-31）
     con.execute("PRAGMA foreign_keys = ON")
     con.executescript(config.SCHEMA_PATH.read_text(encoding="utf-8"))
     return con

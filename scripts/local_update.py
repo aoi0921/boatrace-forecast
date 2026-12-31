@@ -179,6 +179,15 @@ def _take_lock() -> bool:
         return False
 
 
+def _release_lock() -> None:
+    """自分が付けた印だけを消す（休止から戻った古い回が、新しい回の印を消さないように。2026-12-31）。"""
+    try:
+        if LOCK.read_text().strip() == str(os.getpid()):
+            LOCK.unlink()
+    except FileNotFoundError:
+        pass
+
+
 if __name__ == "__main__":
     if not _take_lock():
         log("前の更新がまだ動いているため、今回は見送り")
@@ -189,4 +198,4 @@ if __name__ == "__main__":
         log(f"思わぬエラーで中断: {type(e).__name__}: {e}")
         sys.exit(1)
     finally:
-        LOCK.unlink(missing_ok=True)
+        _release_lock()
